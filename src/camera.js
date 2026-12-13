@@ -1,8 +1,8 @@
-import {classify, gestureLatch, palmSize} from "./gestures.js";
+import {classify, gestureLatch, palmSize, pinchGap} from "./gestures.js";
 
 const instructions = {
   tree:"握拳 · 聚成树", scatter:"张开手掌 · 散开", gift:"伸出三指 · 礼盒", unbox:"单竖食指 · 开盒",
-  heart:"指尖比心 · 爱心", photo:"捏合 · 翻照片", close:"剪刀手 · 关闭相册",
+  heart:"指尖比心 · 爱心", ready:"捏合翻照片", photo:"已翻页 · 松开两指", close:"剪刀手 · 关闭相册",
   neutral:"已检测到手 · 保持手势", missing:"请把整只手放入画面"
 };
 
@@ -47,7 +47,7 @@ function drawHand(ctx,hand,ratio) {
 }
 
 async function startHandWorker() {
-  const worker=new Worker(new URL("./assets/hand-worker.js?v=parallel",document.baseURI));
+  const worker=new Worker(new URL("./assets/hand-worker.js?v=warm-2",document.baseURI));
   let pending;
   function finish(error,result) {
     pending?.(error,result);
@@ -73,7 +73,7 @@ async function startHandWorker() {
     worker:true,
     async detect(input,now) {
       if (input instanceof ImageData) return (await send({image:input,now},[input.data.buffer])).hand;
-      const scale=Math.min(1,384/Math.max(input.videoWidth,input.videoHeight));
+      const scale=Math.min(1,640/Math.max(input.videoWidth,input.videoHeight));
       const image=await createImageBitmap(input,{
         resizeWidth:Math.max(1,Math.round(input.videoWidth*scale)),
         resizeHeight:Math.max(1,Math.round(input.videoHeight*scale))
@@ -151,9 +151,9 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
   }
 
   // Prepare the detector after first paint. Camera access still requires the button.
-  if (touch && isSecureContext && location.protocol!=="file:" && navigator.mediaDevices?.getUserMedia &&
+  if (isSecureContext && location.protocol!=="file:" && navigator.mediaDevices?.getUserMedia &&
       !navigator.connection?.saveData && !/2g/.test(navigator.connection?.effectiveType)) {
-    addEventListener("load",()=>useModel().catch(()=>{}),{once:true});
+    requestAnimationFrame(()=>useModel().catch(()=>{}));
   }
 
   button.addEventListener("click",async ()=>{
@@ -177,7 +177,7 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
     useModel().catch(()=>{});
     try {
       const readyStream=await navigator.mediaDevices.getUserMedia({
-        audio:false, video:{facingMode:"user",width:{ideal:touch?640:480},height:{ideal:touch?480:360},frameRate:{ideal:24}}
+        audio:false, video:{facingMode:"user",width:{ideal:640},height:{ideal:480},frameRate:{ideal:24}}
       });
       if (serial!==request) {
         readyStream.getTracks().forEach(track=>track.stop());
@@ -223,8 +223,9 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
           if (serial!==request) return;
           const ratio=video.videoWidth/video.videoHeight;
           drawHand(overlay,hand,ratio);
-          const next=hand ? classify(hand,ratio,pose,canOpenGift()) : "missing";
-          pose=accept(next,now);
+          const gap=hand ? pinchGap(hand,ratio) : undefined;
+          const next=hand ? classify(hand,ratio,pose,canOpenGift(),gap) : "missing";
+          pose=accept(next,now,gap);
           const hint=pose==="gift" && canOpenGift() ? "单竖食指打开礼盒" : instructions[pose];
           if (indicator.textContent!==hint) indicator.textContent=hint;
           if (hand) {
