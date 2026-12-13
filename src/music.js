@@ -14,7 +14,7 @@ async function christmasMusic() {
   // Short replies in the pauses between vocal phrases.
   const replies={3:[62,65],11:[65,67],15:[72,69,65],17:[69,67,65],
     19:[65,70],21:[67,70],25:[65,69,72],27:[70,69,65],31:[60,65,67]};
-  const beat=.35, bar=4*beat, rate=24000, overlap=3;
+  const bpm=100, beat=30/bpm, bar=4*beat, rate=24000, overlap=3;
   const mix=new OfflineAudioContext(2,Math.round((melody.length+overlap)*bar*rate),rate);
   const felt=mix.createPeriodicWave(new Float32Array(6),new Float32Array([0,1,.23,.105,.035,.014]));
   const room=mix.createConvolver();
@@ -38,6 +38,8 @@ async function christmasMusic() {
   }
   const keys=instrument(.08), harp=instrument(-.28), bells=instrument(.31);
   function tone(out,note,start,volume,length,attack=.019,wave) {
+    // Scale the original 350 ms eighth-note releases without changing pitch or attack.
+    length*=beat/.35;
     const osc=mix.createOscillator(), level=mix.createGain();
     if (wave) osc.setPeriodicWave(wave);
     osc.frequency.value=440*2**((note-69)/12);
@@ -62,7 +64,7 @@ async function christmasMusic() {
       tone(bells,pitch+12,t+.014,.006,.69);
     });
     for (let j=0;j<4;j++) {
-      const t=barStart+j*beat+(j%2 ? .018 : 0), digit=melody[m][j];
+      const t=barStart+(j+(j%2 ? .05 : 0))*beat, digit=melody[m][j];
       if (j>0) {
         const string=chord[j===3 && m%2===0 ? 1 : j];
         tone(harp,string,t+.012,j===2 ? .038 : .028,1.12,.023,felt);
