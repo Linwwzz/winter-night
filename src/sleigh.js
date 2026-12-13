@@ -24,9 +24,11 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
         float id=float(gl_VertexID);
         float wave=sin(id*7.665+flightTime*(2.5+mod(id,5.)));
         flare=pow(.5+.5*wave,12.)*step(.89,fract(id*.618));
-        color=vec4(tint.rgb,tint.a*(.86+.24*wave));
+        // Negative sizes mark fireworks. Brighten their glints without adding gold.
+        vec3 shine=position.z<0. ? tint.rgb*1.46 : vec3(1.,.94,.7);
+        color=vec4(mix(tint.rgb,shine,flare*.46),tint.a*(.86+.24*wave));
         gl_Position=vec4((position.xy/viewport*2.-1.)*vec2(1.,-1.),.999,1.);
-        gl_PointSize=max(1.7,unit*position.z*(1.+1.4*flare));
+        gl_PointSize=max(1.7,unit*abs(position.z)*(1.+1.4*flare));
       }`,
     fragmentShader:`
       varying vec4 color;
@@ -36,7 +38,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
         float r=dot(p,p);
         float point=1.-smoothstep(.002,.043,r)+.32*exp(-15.*r);
         float star=exp(-55.*min(p.x,p.y))*max(0.,1.-4.*r);
-        gl_FragColor=vec4(mix(color.rgb,vec3(1.,.94,.7),flare*.46),color.a*(point+star*flare));
+        gl_FragColor=vec4(color.rgb,color.a*(point+star*flare));
       }`
   }));
   lights.frustumCulled=false;
@@ -152,7 +154,10 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
     path("M-47 5Q-12 21 29 8",null,"#ff6e42",3);
     path("M-13 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z",snow);
   });
-  const paper=[[.04,.96,.39],[1,.018,.05]];
+  const paper=[
+    [1,.78,.025],[.52,.045,1],[.01,.81,1],[1,.018,.05],
+    [.04,.96,.29],[1,.035,.52],[.045,.24,1],[1,.28,.015]
+  ];
   const fallTime=1.22, burstTime=.86;
   function parcel(age,i,[red,green,blue],detail=0) {
     ctx.rotate((i%2 ? -1 : 1)*(detail ? .26+age*1.7 : age*3));
@@ -183,15 +188,14 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
   function firework(m,t,i,radius,[red,green,blue]) {
     const flash=Math.max(0,1-5*t);
     if (flash>0) {
-      dot(m,0,0,116,red,green,blue,.75*flash);
-      dot(m,0,0,42,1,.94,.7,flash);
+      dot(m,0,0,-116,red,green,blue,.75*flash);
+      dot(m,0,0,-42,red,green,blue,flash);
     }
     // Project a spherical burst, sampling older positions for each falling spark's tail.
     for (let j=0;j<56;j++) {
       const angle=j*2.39996+i*1.73, z=(j+.5)/28-1;
       const spread=radius*Math.sqrt(1-z*z)*(.88+.14*Math.sin(j*17+i));
       const vx=Math.cos(angle)*spread,vy=Math.sin(angle)*spread;
-      const ribbon=j%9===0;
       const fade=Math.min(1,(1-t)*2.4)*(.83+.17*Math.cos(42*t+j));
       for (let k=0;k<20;k++) {
         const u=t-.013*k;
@@ -200,18 +204,11 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
         const x=vx*travel-radius*.055*u;
         const y=vy*travel+radius*(.1*u+.36*u*u);
         const size=(k===0 ? 14 : 7.5)*(1+.25*z);
-        const hot=k===0 ? .32 : 0;
-        dot(m,x,y,size,ribbon ? 1 : red+hot,ribbon ? .74 : green+hot,
-          ribbon ? .24 : blue+hot,fade*(1-k/20));
+        dot(m,x,y,-size,red,green,blue,fade*(1-k/20));
       }
     }
   }
-  const wraps=[
-    paper[1],paper[0],[1,.47,.025],[.035,.46,1],
-    [.65,.12,1],[1,.64,.055],paper[0],[1,.04,.32],
-    [.03,.77,1],paper[1],[1,.05,.42],paper[0],
-    [1,.57,.03],[.06,.35,1],paper[1],[.65,.12,1]
-  ];
+  const wraps=[3,4,7,6,1,0,2,5,2,3,5,4,0,6,7,1].map(i=>paper[i]);
   const landings=wraps.map(()=>new Vector3());
   function unbox(width,height,s) {
     const elapsed=uGiftTime.value, weight=uMix.value.w;

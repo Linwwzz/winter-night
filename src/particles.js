@@ -60,25 +60,22 @@ function giftPoint(i,kind,u,v,t) {
   return i%4===0 ? [x,y,r] : i%4===1 ? [r,y,x] : i%4===2 ? [x,y,-r] : [-r,y,x];
 }
 
-const modelCount=23200, maxSnow=800;
+const modelCount=23200, maxSnowGroups=100;
+// Each group contains a six-armed crystal and seven free snow particles.
+const branch=[[.25,0],[.5,0],[.75,0],[1,0],[.72,.21],[.72,-.21]];
+const crystalSize=1+6*branch.length, snowStride=crystalSize+7;
 function makeParticles() {
   const rng=seededRandom(1209);
   const pine=seededRandom(2612);
   const signed=()=>rng()*2-1;
   const choose=items=>items[Math.floor(rng()*items.length)];
-  const count=modelCount+maxSnow;
+  const count=modelCount+maxSnowGroups*snowStride;
   const data={
     position:new Float32Array(count*3), aCloud:new Float32Array(count*3),
     aHeart:new Float32Array(count*4), aGift:new Float32Array(count*3),
     aColor:new Float32Array(count*3), aStyle:new Float32Array(count*4)
   };
-  for (let i=0;i<count;i++) {
-    if (i>=modelCount) {
-      // Independent sky coordinates and depth, unaffected by the model's rotation.
-      data.aCloud.set([rng(),rng(),rng()],i*3);
-      data.aStyle.set([rng(),rng(),rng()*circle,7],i*4);
-      continue;
-    }
+  for (let i=0;i<modelCount;i++) {
     const h=1-Math.pow(rng(),.62);
     const angle=rng()*circle;
     const reach=Math.sqrt(rng());
@@ -162,6 +159,21 @@ function makeParticles() {
       data.aGift.set(giftPoint(i,kind,angle/Math.PI-1,v,rng()),i*3);
     }
   }
+  for (let i=modelCount;i<count;i++) {
+    const j=(i-modelCount)%snowStride;
+    const root=j<crystalSize ? i-j : i;
+    if (i===root) {
+      data.aCloud.set([rng(),rng(),rng()],i*3);
+      data.aStyle.set([j===0 ? 2 : 0,rng(),rng()*circle,7],i*4);
+    } else {
+      const angle=Math.floor((j-1)/branch.length)*circle/6;
+      const [x,y]=branch[(j-1)%branch.length];
+      const c=Math.cos(angle),s=Math.sin(angle);
+      data.position.set([x*c-y*s,x*s+y*c,rng()*circle],i*3);
+      data.aCloud.copyWithin(i*3,root*3,root*3+3);
+      data.aStyle.set([1,data.aStyle[root*4+1],data.aStyle[root*4+2],7],i*4);
+    }
+  }
   return data;
 }
 
@@ -188,6 +200,7 @@ const vertex=`
   uniform vec2 uHeartScale;
   uniform float uTime, uPixel, uTurn, uSpin, uStretch, uTilt, uSweep, uPulse, uBeat, uBloom, uAlbum;
   uniform float uOpen,uGiftTime,uResolution;
+  uniform vec2 uSnowPixel;
   attribute vec3 aCloud,aGift,aColor;
   attribute vec4 aStyle,aHeart;
   varying vec3 vColor;
@@ -335,20 +348,31 @@ const vertex=`
     float kind=aStyle.w;
     if(kind==7.) {
       float depth=aCloud.z;
-      bool flake=aStyle.x<.21;
       float speed=.038+.082*depth+.024*aStyle.y;
       float fall=fract(aCloud.y+uTime*speed);
       float sway=sin(uTime*(.53+.34*depth)+aStyle.z);
       float wind=.009*uTime+.022*sin(.42*uTime)+.027*sway;
       float x=fract(aCloud.x+wind*(.38+.75*depth)/uStretch);
       gl_Position=vec4((vec2(x,1.-fall)*2.-1.)*1.10,.998,1.);
-      float diameter=flake ? 12.+20.*depth*depth : 3.+7.*depth;
-      gl_PointSize=uResolution*diameter*mix(.82,1.08,smoothstep(.45,1.5,uStretch));
+      float screen=mix(.82,1.08,smoothstep(.45,1.5,uStretch));
       vAngle=aStyle.z+uTime*(aStyle.y-.5)*1.4+.44*sway;
       vColor=mix(vec3(.58,.76,1.),vec3(.97,.99,1.),depth);
-      vPower=(flake ? .46+.36*depth : .31+.61*depth)*(.90+.10*sway);
-      vFlare=flake ? .78+.22*cos(1.3*uTime+aStyle.z) : 0.;
-      vKind=flake ? 7. : 0.;
+      vPower=(.31+.61*depth)*(.90+.10*sway);
+      vFlare=0.;
+      vKind=0.;
+      float diameter=3.+7.*depth;
+      if(aStyle.x>0.) {
+        float glow=.5+.5*sin(3.2*uTime+position.z+4.*length(position.xy));
+        float drift=smoothstep(.79,.98,fall)+1.-smoothstep(.02,.16,fall);
+        vec2 offset=rotation(vAngle)*position.xy;
+        offset.x*=.84+.16*cos(1.3*uTime+aStyle.z);
+        offset+=drift*vec2(cos(position.z),sin(position.z))*.85;
+        gl_Position.xy+=offset*(11.+11.*depth*depth)*screen*uSnowPixel;
+        diameter=(3.7+2.8*depth+.9*glow)*(aStyle.x==2. ? 1.65 : 1.);
+        vPower=(.62+.48*depth)*(.72+.54*glow)*(1.-.75*drift);
+        vColor=mix(vec3(.46,.78,1.),vec3(.97,.99,1.),glow);
+      }
+      gl_PointSize=uResolution*diameter*screen;
       return;
     }
     float wave=position.y*2.4-uTime*1.9;
@@ -534,20 +558,6 @@ const glow=`
   flat varying float vKind;
   void main() {
     vec2 uv=gl_PointCoord;
-    if(vKind==7.) {
-      // Fold into six sectors, then draw a stem and two pairs of side branches.
-      vec2 p=uv-.5;
-      p.x/=vFlare;
-      float a=mod(atan(p.y,p.x+.00001)+vAngle+.523599,1.047198)-.523599;
-      vec2 q=length(p)*vec2(cos(a),abs(sin(a)));
-      float twig=max(abs(q.x-.82*q.y-.235),q.y-.124);
-      float inner=max(abs(q.x-.76*q.y-.116),q.y-.07);
-      float d=min(q.y,min(twig,inner));
-      float aa=.52*fwidth(uv.x);
-      float ice=(1.-smoothstep(.018,.024+aa,d))*(1.-smoothstep(.39,.45,q.x));
-      gl_FragColor=vec4(vColor,vPower*(ice+.26*exp(-13.*dot(p,p))));
-      return;
-    }
     if (vFlare>0.) {
       float s=sin(vAngle),c=cos(vAngle);
       uv=mat2(c,s,-s,c)*(uv-.5)+.5;
@@ -581,7 +591,7 @@ export function createParticles(container,motion) {
   const uniforms={
     uMix:{value:weights},uTime:{value:0},uPixel:{value:1},uTurn:{value:.3},uTilt:{value:0},uAlbum:{value:0},
     uSpin:{value:0},uSweep:{value:1},uScale:{value:scale},uStretch:{value:1},
-    uOpen:{value:0},uGiftTime:{value:-1},uResolution:{value:1},
+    uOpen:{value:0},uGiftTime:{value:-1},uResolution:{value:1},uSnowPixel:{value:new Vector2()},
     uPulse:{value:1},uBeat:{value:0},uBloom:{value:0},uHeartScale:{value:heartScale},uLight:{value:lightTexture()}
   };
   const lights=new Points(geometry,new ShaderMaterial({
@@ -647,8 +657,9 @@ export function createParticles(container,motion) {
     const {clientWidth:w,clientHeight:h}=container;
     if (!h || !w) return;
     width=w; height=h;
-    const snowCount=Math.min(maxSnow,Math.round(185+w*h/2150));
-    geometry.setDrawRange(0,modelCount+snowCount);
+    const snowGroups=Math.min(maxSnowGroups,Math.round(23+w*h/17200));
+    geometry.setDrawRange(0,modelCount+snowGroups*snowStride);
+    uniforms.uSnowPixel.value.set(2/w,2/h);
     pixelsPerUnit=h/(2*half);
     const room=w/pixelsPerUnit*(desktop.matches ? .272 : .46);
     camera.aspect=w/h;
