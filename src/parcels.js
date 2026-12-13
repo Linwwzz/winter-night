@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CatmullRomCurve3, Color, InstancedMesh, Object3D,
+  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, InstancedMesh, LineBasicMaterial, LineSegments, Object3D,
  ShaderMaterial, TubeGeometry, Vector3
 } from "three";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
@@ -14,10 +14,18 @@ function giftGeometry() {
     const path=new CatmullRomCurve3(loop.map(([x,y,z])=>new Vector3(x*side,y,z*side)));
     pieces.push(new TubeGeometry(path,16,.024,5));
   }
-  return mergeGeometries(pieces);
+  return mergeGeometries(pieces).translate(0,-1.1,0);
 }
 
-export function addParcels(scene) {
+export function addParcels(scene,presentTips,photoTips) {
+  const cordPoints=[];
+  for(const {angle,radius,y} of [...presentTips,...photoTips]) {
+    const x=radius*Math.cos(angle), z=radius*Math.sin(angle);
+    cordPoints.push(new Vector3(x,y,z),new Vector3(x,y-.16,z));
+  }
+  const cords=new LineSegments(new BufferGeometry().setFromPoints(cordPoints),
+    new LineBasicMaterial({color:0xffd887,transparent:true,depthWrite:false}));
+  scene.add(cords);
   const colors=[0xf32236,0x11a273,0xeec87c,0xbae5fc,0xea1837,0xffce86,0x08925e,0xec143c];
   const sizes=[.30,.22,.19,.23,.24,.18,.24,.22];
   const boxes=new InstancedMesh(giftGeometry(),new ShaderMaterial({
@@ -47,20 +55,19 @@ export function addParcels(scene) {
   boxes.frustumCulled=false;
   scene.add(boxes);
   const pose=new Object3D();
-  return (time,turn,mix,scale,bloom)=>{
-    boxes.visible=mix.x>.02;
+  return (time,turn,mix,scale,bloom,photoCount)=>{
+    cords.visible=boxes.visible=mix.x>.02;
     if(!boxes.visible) return;
+    cords.geometry.setDrawRange(0,2*(sizes.length+photoCount));
+    cords.rotation.y=-turn;
+    cords.scale.setScalar(scale.x*mix.x);
+    cords.material.opacity=.85*mix.x*(1-bloom);
     for(let i=0;i<sizes.length;i++) {
-      const a=i*2.4+turn;
-      const h=.075+i*.083;
-      const r=(1-h)*1.87+.18;
-      pose.position.set(
-        r*Math.cos(a)*scale.x*mix.x,
-        (4.87*h-2.30)*scale.x*mix.x,
-        r*Math.sin(a)*scale.x*mix.x
-      );
-      pose.rotation.set(.13,.4-i*1.7-turn,.21*Math.sin(a+time));
-      pose.scale.setScalar(sizes[i]*scale.x*mix.x*(1-bloom));
+      const tip=presentTips[i], a=tip.angle+turn;
+      pose.position.set(tip.radius*Math.cos(a),tip.y-.15,tip.radius*Math.sin(a)).multiplyScalar(scale.x*mix.x);
+      pose.rotation.set(.13,.4-a,.14*Math.sin(a+time*1.65));
+      const front=Math.max(0,Math.min(1,.75+2*Math.sin(a)));
+      pose.scale.setScalar(sizes[i]*scale.x*mix.x*(1-bloom)*front);
       pose.updateMatrix();
       boxes.setMatrixAt(i,pose.matrix);
     }

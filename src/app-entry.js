@@ -28,7 +28,7 @@ const photoAssets=[
   {src:"./assets/lantern.webp",title:"林间灯火"},
   {src:"./assets/cocoa.webp",title:"窗边热可可"}
 ];
-const names={gift:"蓝色粒子圣诞礼盒与金色蝴蝶结",tree:"由发光粒子组成的圣诞树",scatter:"散开的发光粒子",heart:"由发光粒子组成的爱心"};
+const names={gift:"红色粒子圣诞礼盒与绿色蝴蝶结",tree:"由发光粒子组成的圣诞树",scatter:"散开的发光粒子",heart:"由发光粒子组成的爱心"};
 const showStatus=text=>{$("status").textContent=text;};
 const fullscreen=$("fullscreen");
 async function toggleFullscreen() {
@@ -90,10 +90,12 @@ function chooseMode(mode) {
   particles.mode(mode);
 }
 
+const canOpenGift=()=>page.dataset.mode==="gift" && album.hidden && !editor.open;
 document.querySelectorAll(".segments button").forEach(button=>{
   button.addEventListener("click",()=>{
     stopDemo();
-    chooseMode(button.dataset.mode);
+    if (button.dataset.mode==="gift" && canOpenGift()) particles.openGift();
+    else chooseMode(button.dataset.mode);
   });
 });
 
@@ -256,11 +258,12 @@ const camera=$("camera");
 camera.addEventListener("click",stopDemo);
 bindCamera({
   button:camera,feed:$("camera-feed"),video:$("camera-video"),
-  indicator:$("camera-indicator"),showStatus,
+  indicator:$("camera-indicator"),showStatus,canOpenGift,
   onGesture(state) {
     if (editor.open) return;
     if (state==="close") closeAlbum();
     else if (state==="photo") showNextPhoto();
+    else if (state==="unbox") particles?.openGift();
     else chooseMode(state);
   },
   orient:(x,y,zoom)=>particles?.orient(x,y,zoom)
@@ -270,8 +273,8 @@ let demoTimer;
 let demoStep=0;
 const demo=[
   [4200,()=>chooseMode("scatter")],
-  [4350,()=>chooseMode("gift")],
-  [3750,()=>chooseMode("heart")],
+  [4350,()=>{chooseMode("gift");particles.openGift();}],
+  [6500,()=>chooseMode("heart")],
   [4200,()=>chooseMode("scatter")],
   [2920,showNextPhoto],
   [3300,showNextPhoto],
@@ -281,7 +284,11 @@ const demo=[
 
 function queueDemo() {
   const [delay,show]=demo[demoStep];
-  demoTimer=setTimeout(()=>{
+  demoTimer=setTimeout(function advance(){
+    if (particles.openingGift) {
+      demoTimer=setTimeout(advance,100);
+      return;
+    }
     show();
     demoStep=(demoStep+1)%demo.length;
     queueDemo();

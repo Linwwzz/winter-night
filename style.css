@@ -43,8 +43,7 @@ h1 em { font-size:.934em; font-weight:400; letter-spacing:-.063em }
 .scene::before { content:""; position:absolute; inset:0; opacity:0; transition:opacity .70s;
   background:radial-gradient(ellipse at 58% 43%,#641332 0%,#300925 26%,#10061a 54%,#040611 85%) }
 .page[data-mode=heart]:not([data-album]) .scene::before { opacity:1 }
-.page[data-mode=gift]:not([data-album]) .scene::before { opacity:1; background:radial-gradient(ellipse at 56% 45%,#061349 4%,#06143a 26%,#060c21 57%,#02050e 85%) }
-#sleigh-sky { position:absolute; inset:0 0 auto; width:100%; height:64%; pointer-events:none }
+.page[data-mode=gift]:not([data-album]) .scene::before { opacity:1; background:radial-gradient(ellipse at 56% 45%,#410616 4%,#260412 26%,#100713 57%,#02050e 85%) }
 .field { position:absolute; inset:0; display:grid; place-items:center; overflow:hidden }
 .field canvas { position:relative; display:block; width:100%; height:100% }
 .page[data-mode="scatter"] .field { touch-action:none; cursor:grab }
@@ -59,6 +58,7 @@ h1 em { font-size:.934em; font-weight:400; letter-spacing:-.063em }
 .heart-photos button::after { content:""; position:absolute; inset:0; background:radial-gradient(ellipse at 31% 17%,#fff9e6a8,transparent 25%); box-shadow:inset 0 -3px 5px #fff2aa7d,inset 1px 1px 4px #fff8c196 }
 .heart-photos button:hover { box-shadow:0 0 4px 2px #ffe6a1,0 0 23px 6px #ffc658cc; z-index:1 }
 .heart-photos button[data-picked] { visibility:hidden }
+.page[data-mode="tree"]:not([data-album]) .heart-photos button::before { content:""; position:absolute; top:-12%; left:40%; width:20%; height:12%; border-radius:2px 2px 0 0; background:linear-gradient(90deg,#ab6920,#ffeab0,#dba047) }
 .page[data-album] .intro { opacity:0 }
 .page[data-album] .heart-photos { filter:brightness(.73) }
 .page[data-album] .heart-photos button { pointer-events:none }
@@ -95,6 +95,8 @@ h1 em { font-size:.934em; font-weight:400; letter-spacing:-.063em }
 .control-main button,.segments { pointer-events:auto }
 .segments,.control-main>.outline { border:1px solid #c7b37d40; border-radius:10px; background:#061410e8; box-shadow:0 5px 27px #0003 }
 .segments { padding:4px }
+.page:not([data-mode=gift]) .unbox-label,.page[data-album] .unbox-label,
+.page[data-mode=gift]:not([data-album]) .gift-label { display:none }
 .segments button { border:0; border-radius:6px; min-width:84px; padding:0 14px; color:#c7c9ba }
 .segments button[aria-pressed="true"],.control-main>.outline[aria-expanded="true"] { color:#ffe8ae; background:#373424; box-shadow:inset 0 0 0 1px #d1b97633 }
 .control-main>.outline { min-height:52px }

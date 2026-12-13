@@ -7,7 +7,7 @@ export function palmSize(hand,ratio) {
   return Math.hypot(length(5),length(9),length(13))/(Math.sqrt(3)*Math.max(1,ratio));
 }
 
-export function classify(hand, ratio, previous) {
+export function classify(hand, ratio, previous, canOpenGift=false) {
   const d = (a,b) => distance(hand[a],hand[b],ratio);
   const width=d(5,17), length=d(0,9);
   const scale = Math.max(length,width,.001);
@@ -29,6 +29,9 @@ export function classify(hand, ratio, previous) {
   }
   const pinchLimit = previous==="photo" ? .39 : .26;
   if (gap<pinchLimit && d(0,8)>1.05*scale && d(0,8)<2*scale && (d(4,6)>.29*scale || d(0,8)>d(0,6))) return "photo";
+  // In a side-on pinch the detector can swap the index and middle fingertips.
+  if (canOpenGift && index && tail===0 && gap>.64 && d(0,12)<1.27*scale &&
+      d(8,12)>.53*scale && d(0,8)>1.4*scale) return "unbox";
   if (index && middle && !ring && !pinky && gap>.44 && d(8,12)>.36*scale && d(12,16)>.43*scale) return "close";
   // A side-on pinch can look like an open hand as the fingertips separate.
   if (index && width<.45*scale && d(12,20)<.61*scale) return "neutral";
@@ -63,7 +66,7 @@ export function gestureLatch(onGesture) {
       candidate=state;
       since=now;
     }
-    const delay=state==="close" || state==="missing" ? 410 : state==="gift" ? 320 : state==="heart" ? 200 : state==="photo" ? 85 : 145;
+    const delay=state==="close" || state==="missing" ? 410 : state==="gift" ? 320 : state==="unbox" ? 240 : state==="heart" ? 200 : state==="photo" ? 85 : 145;
     if (state!==latched && now-since>=delay) {
       latched=state;
       if (state!=="neutral" && state!=="missing") onGesture(state);

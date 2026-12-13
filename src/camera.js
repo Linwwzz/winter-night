@@ -1,7 +1,7 @@
 import {classify, gestureLatch, palmSize} from "./gestures.js";
 
 const instructions = {
-  tree:"握拳 · 聚成树", scatter:"张开手掌 · 散开", gift:"伸出三指 · 礼盒",
+  tree:"握拳 · 聚成树", scatter:"张开手掌 · 散开", gift:"伸出三指 · 礼盒", unbox:"单竖食指 · 开盒",
   heart:"指尖比心 · 爱心", photo:"捏合 · 翻照片", close:"剪刀手 · 关闭相册",
   neutral:"已检测到手 · 保持手势", missing:"请把整只手放入画面"
 };
@@ -85,7 +85,7 @@ async function startHandWorker() {
   };
 }
 
-export function bindCamera({button,feed,video,indicator,showStatus,onGesture,orient}) {
+export function bindCamera({button,feed,video,indicator,showStatus,onGesture,orient,canOpenGift}) {
   let modelPromise, stream, frame, serial=0, active=false, processing=false;
   const label=button.querySelector("span");
   const overlay=feed.querySelector("#hand-points").getContext("2d");
@@ -223,11 +223,10 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
           if (serial!==request) return;
           const ratio=video.videoWidth/video.videoHeight;
           drawHand(overlay,hand,ratio);
-          const next=hand ? classify(hand,ratio,pose) : "missing";
+          const next=hand ? classify(hand,ratio,pose,canOpenGift()) : "missing";
           pose=accept(next,now);
-          if (indicator.textContent!==instructions[pose]) {
-            indicator.textContent=instructions[pose];
-          }
+          const hint=pose==="gift" && canOpenGift() ? "单竖食指打开礼盒" : instructions[pose];
+          if (indicator.textContent!==hint) indicator.textContent=hint;
           if (hand) {
             const size=palmSize(hand,ratio);
             if (now-lastHand>850) samples=0;

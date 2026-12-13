@@ -3,11 +3,24 @@ import {
   PerspectiveCamera, Points, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderer
 } from "three";
 import {addParcels} from "./parcels.js";
-import {createSleigh} from "./sleigh.js";
+import {createSleigh,unboxDuration} from "./sleigh.js";
 
 const circle=Math.PI*2;
 const pearl=[1,.89,.68], white=[1,.99,.94], gold=[1,.61,.17];
-const ruby=[.98,.03,.07], emerald=[.10,.88,.45], jade=[.035,.39,.19];
+const ruby=[.98,.03,.07], emerald=[.025,.86,.37], jade=[.018,.42,.21], frost=[.58,1,.86];
+
+// Six whorls of boughs. Each ornament hangs from the same tip as its needles.
+const branches=[16,14,12,10,8,6].map((count,level)=>
+  Array.from({length:count},(_,j)=>({
+    angle:j*circle/count+level*2.4,
+    radius:(2.18-.328*level)*(1+.04*Math.sin(j*7.7+level)),
+    y:-2.01+.72*level+.055*Math.cos(4*j+level)
+  }))
+);
+const [low,second,third,fourth,fifth]=branches;
+const presentTips=[low[0],low[5],low[11],second[2],second[9],third[4],fourth[6],fifth[1]];
+const photoTips=[third[10],second[5],low[8],fourth[1],fifth[5],second[12],low[3],low[14],
+  third[1],second[0],low[6],fourth[4],third[7],low[12],second[7],fifth[3],low[2],fourth[8],second[4],third[9],low[10]];
 
 function seededRandom(seed) {
   return () => {
@@ -21,7 +34,7 @@ function heart(t) {
 }
 
 function giftPoint(i,kind,u,v,t) {
-  // Gold ribbon loops, split tails and centre knot above the lid.
+  // Green ribbon loops, split tails and centre knot above the lid.
   if (kind>=3 && kind<=5) {
     const side=i%2 ? 1 : -1;
     if (t<.13) return [.245*u,1.75+.19*v,.22*Math.sin(i)];
@@ -30,7 +43,7 @@ function giftPoint(i,kind,u,v,t) {
       return [side*(1.28*s+.22*v),1.6+.13*Math.sin(s*Math.PI),s*(1.81+.19*Math.abs(v))];
     }
     const a=u*Math.PI, arc=.5+.5*Math.cos(a);
-    return [side*(.12+1.22*arc),1.74+.68*arc+.39*Math.sin(a)+.045*v,.25*v+side*.17*arc];
+    return [side*(.12+1.22*arc+.065*v),1.74+.68*arc+.39*Math.sin(a)+.115*v,.30*v+side*.17*arc];
   }
   // Evenly spaced sparks around the two lips of the lid and the foot of the box.
   const trim=kind===6, silk=kind===2;
@@ -49,6 +62,7 @@ function giftPoint(i,kind,u,v,t) {
 
 function makeParticles() {
   const rng=seededRandom(1209);
+  const pine=seededRandom(2612);
   const signed=()=>rng()*2-1;
   const choose=items=>items[Math.floor(rng()*items.length)];
   const count=23500;
@@ -60,9 +74,9 @@ function makeParticles() {
   for (let i=0;i<count;i++) {
     const h=1-Math.pow(rng(),.62);
     const angle=rng()*circle;
-    const radius=(.052+1.77*(1-h))*(.98+.055*Math.sin(7*h*circle+angle*.45))*(.23+.78*Math.sqrt(rng()));
-    let x=radius*Math.cos(angle), z=radius*Math.sin(angle), y=-2.30+h*4.89;
-    let color=choose([white,white,pearl,gold,emerald,emerald,jade,jade,ruby]);
+    const reach=Math.sqrt(rng());
+    let x=0,y=0,z=0;
+    let color=choose([jade,jade,jade,emerald,emerald,emerald,frost,pearl,ruby]);
     let size=1.1+rng()**2*3.7, power=.27+rng()*.65, kind=0;
     if(i>=23200) {
       kind=7; size=i%13===0 ? 13 : 2.7; power=.26+rng()*.45;
@@ -77,12 +91,12 @@ function makeParticles() {
       power=.86+rng()*.63;
     } else if(i>=16100 && i<19000) {
       const t=(i-16100)/2900;
-      const phase=t*circle*5.44;
-      const r=(1-t)*2.05+.055;
+      const phase=t*circle*4.45;
+      const r=(1-t)*2.17+.055;
       const spread=.013+.060*rng()**3;
       x=r*Math.cos(phase)+signed()*spread;
       z=r*Math.sin(phase)+signed()*spread;
-      y=-2.26+4.93*t+signed()*spread;
+      y=-2.05+4.62*t+signed()*spread;
       kind=2;
       color=choose([pearl,gold,gold,[1,.74,.33]]);
       size=i%13===0 ? 14 : 2+rng()*3;
@@ -101,6 +115,25 @@ function makeParticles() {
       const r=i<19700 ? 2.04 : .26+1.92*Math.sqrt(rng());
       x=r*Math.cos(angle); z=r*Math.sin(angle); y=-2.58+signed()*.04;
       size=1+rng()*2.6; power=.28+rng()*.43; color=choose([pearl,gold]); kind=5;
+    }
+    if(kind===0 || kind===1 || kind===6) {
+      const level=Math.floor(h*branches.length);
+      const row=branches[level], slot=angle*row.length/circle;
+      const tip=row[Math.floor(slot)];
+      // A central spine and paired sprays of needles taper to a drooping point.
+      const edge=2*(slot%1)-1;
+      const fan=edge*(.16+.84*Math.sin(Math.PI*reach));
+      const a=tip.angle+fan*3.25/row.length;
+      const r=tip.radius*reach*(1-.095*Math.abs(fan));
+      x=r*Math.cos(a);
+      z=r*Math.sin(a);
+      y=tip.y+1.12*(1-reach)+.12*Math.abs(fan)+(.5-pine())*(.085+.12*(1-reach));
+      if(kind===0 && reach>.84 && pine()<.28) color=frost;
+      if(kind===6 && pine()<.74) color=emerald;
+      if(i>=2640 && i<2940) {
+        x=.14*Math.cos(angle);z=.14*Math.sin(angle);y=-2.55+.96*h;
+        color=[.8,.34,.06];
+      }
     }
     data.position.set([x,y,z],i*3);
     data.aColor.set(color,i*3);
@@ -150,6 +183,7 @@ const vertex=`
   uniform vec3 uScale;
   uniform vec2 uHeartScale;
   uniform float uTime, uPixel, uTurn, uSpin, uStretch, uTilt, uSweep, uPulse, uBeat, uBloom, uAlbum;
+  uniform float uOpen,uGiftTime,uResolution;
   attribute vec3 aCloud,aGift,aColor;
   attribute vec4 aStyle,aHeart;
   varying vec3 vColor;
@@ -163,9 +197,8 @@ const vertex=`
     vec3 p=position;
     if (kind==3. || kind==4.) p.xz=rotation(.36*sin(uTime*.92))*p.xz;
     else {
-      float flutter=kind<2. ? .18*sin(wave+aStyle.z) : 0.;
-      p.xz=rotation(uTurn+flutter)*p.xz;
-      if(kind<2.) p.y+=.058*sin(wave+aStyle.z);
+      p.xz=rotation(uTurn)*p.xz;
+      if(kind<2.) p.y+=.016*sin(wave+aStyle.z);
       if(kind==5.) {
         float ring=fract(uTime*.48+aStyle.z*.31831);
         p.xz*=.91+.31*ring;
@@ -193,18 +226,36 @@ const vertex=`
     if(kind>=2. || (p.y<1.495 && min(abs(p.x),abs(p.z))<.235)) {
       tint=mix(vec3(1.,.43,.045),vec3(1.,.88,.42),sweep);
       light=(.018+facing)*(1.01+1.44*sweep);
-      if (bow) p.y+=.05*sin(uTime*2.6+3.*p.x);
+      if (bow) {
+        tint=mix(vec3(.005,.83,.12),vec3(.16,1.,.49),sweep);
+        light*=1.2;
+        p.y+=.05*sin(uTime*2.6+3.*p.x);
+      }
       if (kind==6.) light*=1.65;
     } else {
-      tint=mix(vec3(.006,.082,1.),vec3(.07,.52,1.),sweep);
-      if(p.y>.76) tint=mix(tint,vec3(.025,.30,1.),.38);
+      tint=mix(vec3(1.,.003,.018),vec3(1.,.036,.081),sweep);
+      if(p.y>.76) tint=mix(tint,vec3(1.,.012,.024),.38);
       if(kind==1. && aStyle.z<1.4) tint=vec3(1.,.63,.24);
       light=(.045+facing)*(.42+1.5*lit*lit+.81*sweep);
       if(abs(abs(p.x)-abs(p.z))<.06) light*=1.75;
       if(p.y>.76 && p.y<1.495) light*=1.55;
       if(p.y<.45) light*=1.-.62*smoothstep(.22,.45,p.y);
     }
-    if(p.y>.76) p.y+=.042*sin(2.1*uTime);
+    if(p.y>.76) {
+      // The lid, trim and bow share a hinge on the back edge.
+      vec2 hinge=vec2(.81,-2.16);
+      p.yz=hinge+rotation(-1.93*uOpen)*(p.yz-hinge);
+      p.yz+=vec2(-.37,.33)*uOpen;
+      p.y+=.042*sin(2.1*uTime)*(1.-uOpen);
+      light=mix(light,kind==6. ? 1.95 : bow ? .94 : .42,uOpen);
+    }
+    // Trace the exposed rim with some of the box's red halo particles.
+    if(kind==0. && aStyle.z>5.87 && uOpen>0.) {
+      vec2 rim=aGift.xz*(1.83/max(.001,max(abs(aGift.x),abs(aGift.z))));
+      p=mix(p,vec3(rim.x,.44,rim.y),uOpen);
+      tint=mix(tint,vec3(1.,.55,.12),uOpen);
+      light=mix(light,1.1+1.4*sweep,uOpen);
+    }
     return p+(kind==6. ? .005 : .019)*aCloud*sin(uTime*2.+aStyle.z);
   }
   vec3 heartPosition(float kind, out vec3 tint, out float shine) {
@@ -254,8 +305,8 @@ const vertex=`
     if(w.x>0.) {
       float h=fract(aGift.x/3.+uTime*.13-age*.27);
       float a=h*18.+uTurn*1.25-age*.63;
-      float r=2.34*(1.-h)+.23;
-      p+=vec3(r*cos(a),5.25*h-2.52,r*sin(a))*uScale.x*w.x;
+      float r=2.17*(1.-h)+.20;
+      p+=vec3(r*cos(a),4.84*h-2.22,r*sin(a))*uScale.x*w.x;
     }
     if(w.y>0.) {
       float a=phase+uTime*.64+uSpin*.54-age*2.9;
@@ -278,6 +329,23 @@ const vertex=`
   }
   void main() {
     float kind=aStyle.w;
+    if(kind==7.) {
+      // Snow stays in the night sky as the main object turns or changes shape.
+      float depth=.5+.5*aCloud.z;
+      bool flake=aStyle.x>10.;
+      float speed=.036+.104*depth*depth+(flake ? .025 : 0.);
+      float fall=fract(aHeart.z+uTime*speed);
+      float wind=.035*sin(uTime*.73+aStyle.z)+.015*sin(uTime*.35)+.075*fall;
+      float x=fract(4.31*aCloud.x+wind/uStretch);
+      gl_Position=vec4((vec2(x,1.-fall)*2.-1.)*1.07,.998,1.);
+      gl_PointSize=uResolution*(flake ? 11.+12.*depth : 2.+6.*depth);
+      vAngle=aStyle.z+uTime*(.48+aCloud.x);
+      vColor=vec3(.74,.89,1.);
+      vPower=(flake ? .62 : .22+.48*depth)*(.86+.14*sin(uTime*2.+aStyle.z));
+      vFlare=0.;
+      vKind=flake ? 7. : 0.;
+      return;
+    }
     float wave=position.y*2.4-uTime*1.9;
     float sparkle=.5+.5*sin(uTime*(1.4+mod(aStyle.z,3.6))+aStyle.z*8.);
     float flash=pow(sparkle,5.);
@@ -306,15 +374,18 @@ const vertex=`
     }
 
     float reveal=uSweep>.0 ? smoothstep(.0,1.2,uTime+.09) : 1.;
-    if (kind==7.) {
-      p=aCloud*vec3(5.7*uStretch,6.,6.);
-      p.xy+=vec2(.43*sin(aStyle.z+uTime*.34),.62*cos(uTime*.29+position.y));
+    p+=aCloud*(1.-reveal)*2.7;
+    float fountain=0.;
+    if(kind==0. && aStyle.z<.87 && uOpen>0.) {
+      float launch=.28+.80*floor(4.*aStyle.z/.87)+.30*abs(aCloud.y);
+      float t=clamp((uGiftTime-launch)/1.25,0.,1.);
+      fountain=uOpen*smoothstep(0.,.1,t)*(1.-smoothstep(.74,1.,t));
+      vec3 spark=vec3(aCloud.x*(1.+5.*t),.35+(11.+6.*aCloud.y)*t*(1.-t),aCloud.z+2.*t);
+      p=mix(p,spark*uScale.z,fountain);
     }
-    else p+=aCloud*(1.-reveal)*2.7;
     vec4 view=modelViewMatrix*vec4(p,1.);
-    if(kind==7.) view=mix(view,viewMatrix*vec4(p,1.),uMix.w);
     // Send sparks out from the rotating surface, reaching both ends of a wide or tall view.
-    float drift=kind==0. && aStyle.z<1.58 ? w.x+w.w : 0.;
+    float drift=kind==0. && aStyle.z<1.58 ? (w.x+w.w)*(1.-fountain) : 0.;
     float age=fract(uBeat+aHeart.z);
     if(drift>0.) {
       vec2 ray=normalize(mix(aCloud.xy,p.xy,w.w)+vec2(.0001));
@@ -324,7 +395,7 @@ const vertex=`
     }
     // In camera space the burst reaches the corners on both tall and wide screens.
     float burst=0.;
-    if (uBloom>0. && kind!=7.) {
+    if (uBloom>0.) {
       float seed=aStyle.z/6.2831853;
       burst=smoothstep(.25*seed,1.,uBloom);
       vec2 ray=rotation(uTime*.86+3.*seed)*normalize(aCloud.xy+vec2(.0001));
@@ -349,7 +420,7 @@ const vertex=`
       vec3 hue=aGift.x<.5 ? vec3(1.,.49,.065) : (aGift.x<1.5 ? vec3(.025,.98,.94) : vec3(1.,.035,.23));
       hue=mix(hue,vec3(.42,.17,1.),w.y*step(1.5,aGift.x));
       hue=mix(hue,vec3(1.,.065,.55),w.z*step(.5,aGift.x)*step(aGift.x,1.5));
-      hue=mix(hue,vec3(.06,.48,1.),w.w*step(.5,aGift.x));
+      hue=mix(hue,vec3(1.,.026,.05),w.w*step(.5,aGift.x));
       vColor=mix(hue,vec3(1.,.94,.74),pow(tail,17.)*.76);
       vKind=tip;
       vFlare=tip*2.25;
@@ -358,11 +429,6 @@ const vertex=`
       if(aGift.y>.001 && aGift.y<.004) {size=119.; vPower=.15+.25*front; vColor=hue;}
       float height=fract(aGift.x/3.+uTime*.13-aGift.y*.27);
       vPower*=mix(1.,smoothstep(.0,.03,min(height,1.-height)),w.x)*(1.-.86*uAlbum);
-    } else if(kind==7.) {
-      vColor=mix(aColor,vec3(1.,.27,.48),w.z*.58);
-      vPower*=.64+1.35*flash;
-      size*=1.25+flash;
-      vFlare=flash;
     } else if(kind==6.) {
       size*=.79+w.y*(.82+1.23*flash);
       vPower*=.85+flash;
@@ -373,30 +439,30 @@ const vertex=`
       vAngle=0.;
     } else if(kind==1.) {
       vFlare=(.74+1.1*flash)*step(10.,size);
-      size*=.72+.52*flash+w.y*.85-.24*w.z-.15*w.w;
+      size*=.72+.52*flash+w.y*.85-.24*w.z-.15*w.w-.19*w.x;
       vPower*=.96+.49*flash;
     } else {
       if(kind>=2.) size=mix(1.55+sparkle*1.45,size,w.x);
       if(kind==2.) vPower*=1.+w.x*(1.12*front-.55+.25*sin(wave*2.));
       if(kind==0.) size*=1.32+.24*w.w+.10*w.x;
-      if(kind>=3. && kind<6.) size*=1.+.77*w.w+.74*w.z;
+      if(kind>=3. && kind<6.) size*=1.+1.03*w.w+.74*w.z;
       if(kind==3.) vPower+=w.x*.74;
       size*=(1.+.35*flash)*(1.-.19*w.y);
       vPower*=1.-.24*w.y+.18*w.w;
     }
     if(kind==0. && w.x>0.) {
       float sweep=pow(.5+.5*cos(4.*position.y-3.25*uTime+aCloud.x),7.);
-      vec3 gleam=mix(vec3(.01,1.,.7),vec3(1.,.05,.22),smoothstep(.35,.63,aCloud.y));
-      vColor=mix(vColor,gleam,.88*sweep*w.x);
-      vPower*=1.+w.x*sweep*(.56+front);
+      vec3 gleam=mix(vec3(.02,1.,.54),vec3(.65,1.,.87),smoothstep(.35,.63,aCloud.y));
+      vColor=mix(vColor,gleam,.62*sweep*w.x);
+      vPower*=1.+w.x*(.26+sweep*(.45+.61*front));
     }
     if(kind==2. && w.x>0.) {
       float path=position.y*3.1*w.x;
       float chase=pow(.5+.5*cos(path-uTime*3.8),9.);
       float gold=w.x;
       vColor=mix(vColor,vec3(1.,.58+.32*chase,.16+.36*chase),gold);
-      size*=1.+gold*(.16+.45*chase);
-      vPower*=1.+gold*(.08+.71*chase);
+      size*=1.+gold*(-.21+.32*chase);
+      vPower*=1.+gold*(-.27+.65*chase);
     }
     if(w.z>0. && kind<7. && kind!=4.) {
       size*=1.+w.z*(kind==2. ? .86 : kind==6. ? .34 : .17);
@@ -420,19 +486,25 @@ const vertex=`
       size*=1.+w.w*(.56*(depth-1.)+(kind==2. ? .75 : kind==6. ? .74 : .09));
       vPower*=mix(1.,giftLight,w.w);
       if(kind==0. && aStyle.z>5.37) {
-        size+=w.w*21.;
-        vPower*=1.-.85*w.w;
+        float rim=aStyle.z>5.87 ? uOpen : 0.;
+        size+=w.w*(21.-16.*rim);
+        vPower*=1.-(.85-.62*rim)*w.w;
       }
     }
     if(drift>0.) {
-      vec3 ember=mix(vec3(.04,1.,.69),vec3(.06,.42,1.),w.w);
+      vec3 ember=mix(vec3(.04,1.,.69),vec3(1.,.017,.045),w.w);
       vec3 glow=mix(ember,vec3(1.,.64,.16),smoothstep(-.4,.16,aCloud.z));
       vColor=mix(vColor,mix(glow,vec3(1.,.91,.63),flash),drift);
       vPower=mix(vPower,(1.45+1.9*flash)*smoothstep(.0,.08,age)*(1.-smoothstep(.57,1.,age)),drift);
+      vPower*=1.-.52*w.x;
       size*=1.+drift*(.13+.65*flash);
     }
+    if(fountain>0.) {
+      vColor=mix(vColor,vec3(1.,.53+.39*flash,.11+.45*flash),fountain);
+      vPower=mix(vPower,.86+flash,fountain);
+    }
     if(burst>0.) {
-      vec3 tint=mix(vec3(.04,.96,.69),vec3(.035,.35,1.),smoothstep(.0,.45,uMix.w));
+      vec3 tint=mix(vec3(.04,.96,.69),vec3(1.,.026,.05),smoothstep(.0,.45,uMix.w));
       tint=mix(tint,vec3(1.,.05,.15),smoothstep(.0,.45,uMix.z));
       vec3 spark=mix(tint,vec3(1.,.83,.44),.5+.5*sin(aStyle.z*7.+uTime*3.));
       vColor=mix(vColor,spark,burst);
@@ -454,6 +526,17 @@ const glow=`
   flat varying float vKind;
   void main() {
     vec2 uv=gl_PointCoord;
+    if(vKind==7.) {
+      // Fold into six sectors, then draw a stem and two pairs of side branches.
+      vec2 p=uv-.5;
+      float a=mod(atan(p.y,p.x+.00001)+vAngle+.523599,1.047198)-.523599;
+      vec2 q=length(p)*vec2(cos(a),abs(sin(a)));
+      float twig=abs(q.x-.72*q.y-.23);
+      float d=min(q.y,max(min(twig,abs(q.x-.72*q.y-.13)),q.y-.11));
+      float ice=(1.-smoothstep(.014,.064,d))*(1.-smoothstep(.38,.46,q.x));
+      gl_FragColor=vec4(vColor,vPower*(ice+.33*exp(-16.*dot(p,p))));
+      return;
+    }
     if (vFlare>0.) {
       float s=sin(vAngle),c=cos(vAngle);
       uv=mat2(c,s,-s,c)*(uv-.5)+.5;
@@ -461,7 +544,7 @@ const glow=`
     vec4 light=texture2D(uLight,uv);
     float value=light.r;
     if(vKind==1.) value=(.27*light.g+.28*light.a)/(1.+vFlare*.44)+light.b*vFlare;
-    if(vKind==6. || vKind==7.) value+=light.b*vFlare;
+    if(vKind==6.) value+=light.b*vFlare;
     if(vKind==4.) value=.68*light.a+.85*light.b;
     gl_FragColor=vec4(vColor,value*vPower);
   }`;
@@ -487,6 +570,7 @@ export function createParticles(container,motion) {
   const uniforms={
     uMix:{value:weights},uTime:{value:0},uPixel:{value:1},uTurn:{value:.3},uTilt:{value:0},uAlbum:{value:0},
     uSpin:{value:0},uSweep:{value:1},uScale:{value:scale},uStretch:{value:1},
+    uOpen:{value:0},uGiftTime:{value:-1},uResolution:{value:1},
     uPulse:{value:1},uBeat:{value:0},uBloom:{value:0},uHeartScale:{value:heartScale},uLight:{value:lightTexture()}
   };
   const lights=new Points(geometry,new ShaderMaterial({
@@ -496,8 +580,8 @@ export function createParticles(container,motion) {
   lights.frustumCulled=false;
   lights.renderOrder=1;
   group.add(lights);
-  const animateParcels=addParcels(group);
-  const drawSleigh=createSleigh(document.getElementById("sleigh-sky"));
+  const animateParcels=addParcels(group,presentTips,photoTips);
+  const drawSleigh=createSleigh(scene,group,camera,uniforms);
   let turn=.3, spin=.3, velocity=0, previous=0, nextFrame=0;
   let palmTargetX=0, palmTargetY=0, palmX=0, palmY=0;
   let targetZoom=1, palmZoom=1, zoom=1, basePixel=1;
@@ -511,11 +595,11 @@ export function createParticles(container,motion) {
   function placeThumbnails(time) {
     const n=thumbnails.length;
     const {x:tree,y:sky,z:love,w:ring}=weights;
+    const hanging=.38*scale.x*pixelsPerUnit*group.scale.x/Math.max(25,pixelsPerUnit*scale.z*.405);
     // Keep photos in the same perspective and motion as the light particles.
     thumbnails.forEach((img,i)=>{
-      const offset=i/n, a=offset*circle, angle=i*2.4+turn;
-      const h=n>8 ? .055+.695*(i+.5)/n : .10+.60*((i*.618+.33)%1);
-      const r=(1-h)*1.9+.20;
+      const offset=i/n, a=offset*circle;
+      const tip=photoTips[i], angle=tip.angle+turn, r=tip.radius;
       const wave=Math.sin(time*1.3+i*4);
       // Space larger albums out on both sides of the heart's two cusps.
       const halfCount=Math.floor(n/2);
@@ -529,19 +613,22 @@ export function createParticles(container,motion) {
       const depth=Math.sin(i*2.4+spin+palmX*.81)*3.65;
       projection.set(
         tree*r*Math.cos(angle)*scale.x+sky*xa*width/pixelsPerUnit*.41+love*hx*uniforms.uPulse.value*heartScale.x+ring*2.93*Math.cos(ringAngle)*(1+clearance)*scale.z,
-        tree*(4.87*h-2.3)*scale.x+sky*ya*2.74+love*hy*uniforms.uPulse.value*heartScale.y+ring*(2.68*Math.sin(ringAngle)-.39*clearance)*scale.z+wave*.055,
+        tree*(tip.y-.34)*scale.x+sky*ya*2.74+love*hy*uniforms.uPulse.value*heartScale.y+ring*(2.68*Math.sin(ringAngle)-.39*clearance)*scale.z+wave*.055*(1-tree),
         tree*r*Math.sin(angle)*scale.x+sky*depth+love*.28*heartScale.x+ring*(.64+.35*wave)*scale.z);
-      projection.applyEuler(group.rotation).multiplyScalar(group.scale.x);
+      projection.applyEuler(group.rotation).multiplyScalar(group.scale.x).add(group.position);
       const factor=15/(15-projection.z);
-      const size=(.89+.46*sky+.05*wave+ring*.07+(1.-sky)*(factor-1))*factor*(n>14 ? .83 : 1)*zoom;
+      const size=(hanging*tree+(1-tree)*(.89+.46*sky+.05*wave+ring*.07+(1.-sky)*(factor-1))*(n>14 ? .83 : 1)*zoom)*factor;
+      const visible=1-tree*Math.max(0,Math.min(1,.25-2*Math.sin(angle)));
       projection.project(camera);
       const x=(projection.x*width*.5).toFixed(1),y=(-projection.y*height*.5).toFixed(1);
       img.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(${size.toFixed(3)})`;
-      img.style.opacity=(Math.min(1,.88+(factor-1)*2.6+love*.09+.10*ring+.08*sky)*(1-uniforms.uBloom.value)).toFixed(2);
+      img.style.opacity=(visible*Math.min(1,.88+(factor-1)*2.6+love*.09+.10*ring+.08*sky)*(1-uniforms.uBloom.value)*(1-uniforms.uOpen.value)).toFixed(2);
+      img.style.visibility=uniforms.uOpen.value>.95 || visible<.03 ? "hidden" : "";
     });
   }
   function resizeBuffer() {
     renderer.setPixelRatio(resolution);
+    uniforms.uResolution.value=resolution;
     renderer.setSize(width,height,false);
     basePixel=resolution*Math.max(.60,Math.min(1.85,pixelsPerUnit/94))*Math.max(.65,scale.x);
   }
@@ -612,9 +699,15 @@ export function createParticles(container,motion) {
     const echo=Math.pow(.5+.5*Math.cos(beat-2.05),16);
     uniforms.uPulse.value=1+(.145*pulse+.087*echo-.036)*(motion.matches ? .24 : 1);
     const ring=weights.w, love=weights.z;
+    // A second tap or an early gesture waits for the box to finish assembling.
+    const giftTime=uniforms.uGiftTime;
+    if (giftTime.value>=0 && (progress===1 || giftTime.value>0)) giftTime.value+=elapsed;
+    if (giftTime.value>unboxDuration || (!target.w && (ring===0 || giftTime.value===0))) giftTime.value=-1;
+    const fraction=Math.max(0,Math.min(1,giftTime.value/.54,(unboxDuration-giftTime.value)/.47));
+    const open=uniforms.uOpen.value=ring*fraction*fraction*(3-2*fraction);
     group.rotation.set(
       -.11*palmY+ring*(.28+.08*Math.cos(time*.87))+love*.16*Math.cos(time*.84)+weights.x*.115*Math.sin(time*.68),
-      .34*palmX+ring*(.50+.36*Math.sin(time*.68+.65))-love*.59*Math.sin(time*.91),
+      .34*palmX+ring*(.50+.36*Math.sin(time*.68+.65))*(1-.63*open)-love*.59*Math.sin(time*.91),
       ring*.045*Math.sin(time*.7)+love*.042*Math.sin(time*.69));
     const wide=desktop.matches;
     const ringFit=wide ? 1 : Math.min(1,(height-310)/(6.08*pixelsPerUnit*scale.z));
@@ -622,20 +715,19 @@ export function createParticles(container,motion) {
     palmZoom+=(targetZoom-palmZoom)*(1-Math.exp(-elapsed*5.8));
     // Keep more headroom for the heart at the peak of a beat.
     zoom=palmZoom-Math.max(0,palmZoom-1)*(.52*love+.28*ring+.22*weights.y);
-    group.scale.setScalar(fit*zoom);
-    uniforms.uPixel.value=basePixel*zoom;
+    const modelZoom=zoom*(1-open*(wide ? .27 : .18));
+    group.scale.setScalar(fit*modelZoom);
+    uniforms.uPixel.value=basePixel*modelZoom;
     const center=wide ? Math.max(0,Math.min(.09,(1.71-width/height)*.13))*width*(1-weights.y) : 0;
     const heartCenter=wide ? Math.max(center,width*.075) : 0;
     const shift=center+(heartCenter-center)*(weights.z+.76*ring);
     const lift=wide ? .05+Math.max(.018,56/height-.05)*(weights.z+ring) : -.039*(1-weights.z-ring);
     camera.setViewOffset(width,height,-shift,height*lift,width,height);
     const followX=wide ? Math.min(1.1,width/pixelsPerUnit*.10) : width/pixelsPerUnit*.065;
-    group.position.set(palmX*followX,palmY*.40,0);
-    const offset=`${(group.position.x*pixelsPerUnit).toFixed(1)}px ${(-group.position.y*pixelsPerUnit).toFixed(1)}px`;
-    if (heartPhotos.style.translate!==offset) heartPhotos.style.translate=offset;
+    group.position.set(palmX*followX,palmY*.40-open*scale.z*.86,0);
     placeThumbnails(time);
-    animateParcels(time,turn,weights,scale,uniforms.uBloom.value);
-    drawSleigh(time,width,height);
+    animateParcels(time,turn,weights,scale,uniforms.uBloom.value,thumbnails.length);
+    drawSleigh(time,width,height,resolution);
     renderer.render(scene,camera);
   });
 
@@ -662,6 +754,10 @@ export function createParticles(container,motion) {
   container.addEventListener("pointerup",endDrag);
   container.addEventListener("lostpointercapture",endDrag);
   return {
+    get openingGift() { return uniforms.uGiftTime.value>=0; },
+    openGift() {
+      if (target.w && !albumOpen && uniforms.uGiftTime.value<0) uniforms.uGiftTime.value=0;
+    },
     mode(name) {
       if (!albumOpen) morph(name);
     },

@@ -7,8 +7,8 @@
 <meta name="description" content="用手势把一棵粒子圣诞树散开、聚成爱心，或翻看冬日照片。">
 <title>冬夜来信 · 粒子圣诞树</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=blue-sleigh">
-<script defer src="./app.js?v=blue-sleigh"></script>
+<link rel="stylesheet" href="./style.css?v=soft-carol">
+<script defer src="./app.js?v=soft-carol"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -30,6 +30,9 @@
   <symbol id="hand-palm" viewBox="0 0 32 32">
     <path d="M12 28c-3-2-5-5-7-8l-3-5c-1-2 1-4 3-2l5 5L7 7a2 2 0 0 1 4-1l3 8-1-10a2 2 0 0 1 4 0l1 10 2-9a2 2 0 0 1 4 1l-2 9 3-5a2 2 0 0 1 4 2l-3 8c-1 4-2 6-5 8Z"/>
     <path d="M10 18q6-2 8 3"/>
+  </symbol>
+  <symbol id="hand-index" viewBox="0 0 32 32">
+    <path d="M12 28v-2L5 16q-1-4 3-3l4 4V5a2.5 2.5 0 0 1 5 0v9q0-4 5-2v3q0-4 4-1v3q1-3 3 0v3q0 4-3 7v1Z"/>
   </symbol>
   <symbol id="hand-three" viewBox="0 0 32 32">
     <path d="M10 28c-3-3-5-6-5-11a3 3 0 0 1 3-3h2L6 6a2 2 0 0 1 4-2l4 9-1-9a2 2 0 0 1 4-.5l1 10 3-9a2 2 0 0 1 4 1.5l-3 10a2.4 2.4 0 0 1 5 1v3c0 4-3 7-6 8H10M10 14h5a3 3 0 0 1 0 6h-5q4 1 4 4M22 16l-1 3a2.3 2.3 0 0 0 4.5 1l1-3"/>
@@ -59,7 +62,6 @@
       <p class="tagline">让掌心的动作，点亮这一夜。</p>
     </div>
     <div class="scene">
-      <canvas id="sleigh-sky" aria-hidden="true"></canvas>
       <div id="field" class="field" role="img" aria-label="由发光粒子组成的圣诞树"></div>
       <div id="camera-feed" class="camera-feed" hidden>
         <div class="camera-view">
@@ -84,7 +86,7 @@
       <div class="segments" role="group" aria-label="粒子形态">
         <button data-mode="tree" aria-pressed="true"><svg aria-hidden="true"><use href="#tree-icon"/></svg>聚成树</button>
         <button data-mode="scatter" aria-pressed="false"><svg aria-hidden="true"><use href="#scatter-icon"/></svg>散开</button>
-        <button data-mode="gift" aria-pressed="false"><svg aria-hidden="true"><use href="#gift-icon"/></svg>礼盒</button>
+        <button data-mode="gift" aria-pressed="false" title="选中礼盒后，单竖食指或再点一次开盒"><svg aria-hidden="true"><use href="#gift-icon"/></svg><span class="gift-label">礼盒</span><span class="unbox-label">开盒</span></button>
         <button data-mode="heart" aria-pressed="false"><svg aria-hidden="true"><use href="#heart-icon"/></svg>爱心</button>
       </div>
       <button id="next-photo" class="outline" aria-expanded="false" aria-controls="album"><svg aria-hidden="true"><use href="#photo-icon"/></svg>翻照片</button>
@@ -95,7 +97,8 @@
     <dl id="gestures" class="gestures" aria-label="手势提示" hidden>
       <div><dt><svg aria-hidden="true"><use href="#hand-fist"/></svg>握拳</dt><dd>聚成树</dd></div>
       <div><dt><svg aria-hidden="true"><use href="#hand-palm"/></svg>张开手掌</dt><dd>散开</dd></div>
-      <div title="伸出食指、中指和无名指，收起拇指和小指"><dt><svg aria-hidden="true"><use href="#hand-three"/></svg>伸出三指</dt><dd>礼盒</dd></div>
+      <div class="gift-label" title="伸出食指、中指和无名指，收起拇指和小指"><dt><svg aria-hidden="true"><use href="#hand-three"/></svg>伸出三指</dt><dd>礼盒</dd></div>
+      <div class="unbox-label" title="只伸出食指，保持片刻"><dt><svg aria-hidden="true"><use href="#hand-index"/></svg>单竖食指</dt><dd>开盒</dd></div>
       <div><dt><svg aria-hidden="true"><use href="#hand-heart"/></svg>指尖比心</dt><dd>聚成爱心</dd></div>
       <div><dt><svg aria-hidden="true"><use href="#hand-pinch"/></svg>拇食指捏合</dt><dd>翻照片</dd></div>
       <div><dt><svg aria-hidden="true"><use href="#hand-v"/></svg>剪刀手</dt><dd>关闭相册</dd></div>
