@@ -11,7 +11,7 @@ body { margin:0; background:var(--night); color:var(--ink) }
 body::before { content:""; position:fixed; z-index:-1; inset:0; background:
   radial-gradient(ellipse at 54% 55%,#07363099,transparent 56%),
   linear-gradient(152deg,#020911 0%,#030709 60%,#020408 100%); }
-.page::before { content:""; position:absolute; inset:0; background:radial-gradient(ellipse at center,#0b1429,#02040d); opacity:0; transition:opacity 1s }
+.page::before { content:""; position:absolute; inset:0; background:radial-gradient(ellipse at center,#0b1429,#02040d); opacity:0; transition:opacity .64s }
 .page[data-mode=scatter]::before,.page[data-album]::before { opacity:1 }
 button { font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent }
 button,label { touch-action:manipulation }
@@ -40,16 +40,18 @@ h1 em { font-size:.934em; font-weight:400; letter-spacing:-.063em }
 .choose { min-height:52px; border-radius:10px; background:#f2d598; color:#221905; border:0 }
 .choose:hover { background:#ffe5ac }
 .scene { position:absolute; inset:0; }
-.scene::before { content:""; position:absolute; inset:0; opacity:0; transition:opacity 1.1s;
+.scene::before { content:""; position:absolute; inset:0; opacity:0; transition:opacity .70s;
   background:radial-gradient(ellipse at 58% 43%,#641332 0%,#300925 26%,#10061a 54%,#040611 85%) }
 .page[data-mode=heart]:not([data-album]) .scene::before { opacity:1 }
-.field::before { content:""; position:absolute; inset:0; opacity:0; transition:opacity 1.1s; background:radial-gradient(ellipse at 56% 45%,#06241f 4%,#07342f 26%,#03131c 57%,#02050e 85%) }
-.page[data-mode=wreath]:not([data-album]) .field::before { opacity:1 }
+.page[data-mode=gift]:not([data-album]) .scene::before { opacity:1; background:radial-gradient(ellipse at 56% 45%,#061349 4%,#06143a 26%,#060c21 57%,#02050e 85%) }
+#sleigh-sky { position:absolute; inset:0 0 auto; width:100%; height:64%; pointer-events:none }
 .field { position:absolute; inset:0; display:grid; place-items:center; overflow:hidden }
 .field canvas { position:relative; display:block; width:100%; height:100% }
 .page[data-mode="scatter"] .field { touch-action:none; cursor:grab }
 .camera-feed { position:absolute; z-index:5; bottom:max(6%,78px); right:3%; width:clamp(124px,19vw,300px); overflow:hidden; color:#f7edda; border:1px solid #d1b777; border-radius:6px; background:#081016ed; font-size:11px; text-align:center }
 .camera-feed video { display:block; width:100%; aspect-ratio:16/9; object-fit:contain; background:#030709; transform:scaleX(-1) }
+.camera-view { position:relative }
+#hand-points { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transform:scaleX(-1); pointer-events:none }
 .camera-feed span { display:block; padding:6px 3px }
 .heart-photos { position:absolute; inset:0; pointer-events:none; transition:filter .7s }
 .heart-photos button { position:absolute; top:50%; left:50%; padding:0; width:var(--card-width); aspect-ratio:1; border:1.5px solid #ffedb0; border-radius:50%; background:#261907; box-shadow:0 0 3px #fff1b4,0 0 15px #ffc6588c,0 0 32px #ffba4838; pointer-events:auto; will-change:transform }
@@ -97,6 +99,9 @@ h1 em { font-size:.934em; font-weight:400; letter-spacing:-.063em }
 .segments button[aria-pressed="true"],.control-main>.outline[aria-expanded="true"] { color:#ffe8ae; background:#373424; box-shadow:inset 0 0 0 1px #d1b97633 }
 .control-main>.outline { min-height:52px }
 .control-main>.outline:hover { border-color:#ffde8f80 }
+#music { gap:0 }
+#music svg { margin-right:9px }
+#music[aria-pressed="true"] { color:#ffe8ae; border-color:#e6c37b70 }
 #gesture-toggle::after { content:""; width:6px; height:6px; border:solid currentColor; border-width:1.5px 1.5px 0 0; transform:rotate(-45deg); transition:transform .22s }
 #gesture-toggle[aria-expanded="true"]::after { transform:rotate(135deg) }
 .controls::before { content:""; position:absolute; z-index:-1; inset:-32px 0 -60px; background:linear-gradient(transparent,#020609cc 65%) }
@@ -144,6 +149,10 @@ h1 em { font-size:.934em; font-weight:400; letter-spacing:-.063em }
 @media (max-width:480px), (hover:none) and (pointer:coarse) {
   #fullscreen { display:none }
 }
+@media (min-width:761px) and (max-width:860px) {
+  .control-main .long-label { display:none }
+  .control-main button { padding-inline:7px }
+}
 @media (max-width:760px) {
   .page,.stage { min-height:max(590px,100svh) }
   .top { inset:12px 5% auto }
@@ -155,14 +164,16 @@ h1 em { font-size:.934em; font-weight:400; letter-spacing:-.063em }
   h1 em::before { content:" ";white-space:pre }
   .tagline,h1 span::after,.date { display:none }
   .long-label { display:none }
-  .camera-feed { bottom:102px; right:8px; width:96px }
+  .camera-feed { bottom:102px; right:8px; width:112px }
+  .camera-feed video { aspect-ratio:auto 4/3; max-height:18svh }
   .page:has(#gesture-toggle[aria-expanded="true"]) .camera-feed { bottom:190px }
   .album img { max-width:80vw; max-height:53svh }
   .album figcaption { margin-left:21px }
   .controls { bottom:max(12px,env(safe-area-inset-bottom)) }
   .controls:has(#status:not(:empty)) { bottom:34px }
   .control-main { gap:4px }
-  .segments button,.control-main>.outline,.control-main>.choose { flex-direction:column; min-width:clamp(40px,12.85vw,72px); padding:0 2px; font-size:12px; gap:3px }
+  .segments button,.control-main>.outline,.control-main>.choose { flex-direction:column; min-width:min(calc((100vw - 34px)/8),72px); padding:0 1px; font-size:clamp(10px,3.3vw,12px); gap:3px }
+  #music svg { margin:0 0 3px }
   #gesture-toggle { position:relative }
   #gesture-toggle::after { position:absolute; top:12px; right:4px; width:4px; height:4px }
   .controls svg { width:16px; height:16px }
@@ -179,6 +190,6 @@ h1 em { font-size:.934em; font-weight:400; letter-spacing:-.063em }
   .album img { max-height:47svh }
   .gestures { bottom:calc(100% + 5px); padding-block:5px; row-gap:4px }
 }
-@media (prefers-reduced-motion:reduce) {
+@media (prefers-reduced-motion:reduce) and (pointer:coarse) and (hover:none) {
   *,*::before,*::after { transition-duration:0s!important; transition-delay:0s!important; animation-duration:0s!important }
 }

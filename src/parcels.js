@@ -48,20 +48,19 @@ export function addParcels(scene) {
   scene.add(boxes);
   const pose=new Object3D();
   return (time,turn,mix,scale,bloom)=>{
-    boxes.visible=mix.x+mix.w>.02;
+    boxes.visible=mix.x>.02;
     if(!boxes.visible) return;
     for(let i=0;i<sizes.length;i++) {
       const a=i*2.4+turn;
       const h=.075+i*.083;
       const r=(1-h)*1.87+.18;
-      const b=i*Math.PI/4+.37+.055*Math.sin(time*.82);
       pose.position.set(
-        r*Math.cos(a)*scale.x*mix.x+1.91*Math.cos(b)*scale.z*mix.w,
-        (4.87*h-2.30)*scale.x*mix.x+(1.91*Math.sin(b)-.11)*scale.z*mix.w,
-        r*Math.sin(a)*scale.x*mix.x+.75*scale.z*mix.w
+        r*Math.cos(a)*scale.x*mix.x,
+        (4.87*h-2.30)*scale.x*mix.x,
+        r*Math.sin(a)*scale.x*mix.x
       );
       pose.rotation.set(.13,.4-i*1.7-turn,.21*Math.sin(a+time));
-      pose.scale.setScalar(sizes[i]*(scale.x*mix.x+scale.z*mix.w)*(1-bloom));
+      pose.scale.setScalar(sizes[i]*scale.x*mix.x*(1-bloom));
       pose.updateMatrix();
       boxes.setMatrixAt(i,pose.matrix);
     }

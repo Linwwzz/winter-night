@@ -1,6 +1,7 @@
 import {bindEditor} from "./album.js";
 import {createParticles} from "./particles.js";
 import {bindCamera} from "./camera.js";
+import {bindMusic} from "./music.js";
 
 const $=id=>document.getElementById(id);
 const page=document.querySelector(".page");
@@ -12,6 +13,7 @@ const orbs=$("heart-photos");
 const nextButton=$("next-photo");
 const guide=$("gestures");
 const guideButton=$("gesture-toggle");
+bindMusic($("music"));
 guideButton.addEventListener("click",()=>{
   guide.hidden=!guide.hidden;
   guideButton.setAttribute("aria-expanded",String(!guide.hidden));
@@ -26,7 +28,7 @@ const photoAssets=[
   {src:"./assets/lantern.webp",title:"林间灯火"},
   {src:"./assets/cocoa.webp",title:"窗边热可可"}
 ];
-const names={wreath:"流动的圣诞花环",tree:"由发光粒子组成的圣诞树",scatter:"散开的发光粒子",heart:"由发光粒子组成的爱心"};
+const names={gift:"蓝色粒子圣诞礼盒与金色蝴蝶结",tree:"由发光粒子组成的圣诞树",scatter:"散开的发光粒子",heart:"由发光粒子组成的爱心"};
 const showStatus=text=>{$("status").textContent=text;};
 const fullscreen=$("fullscreen");
 async function toggleFullscreen() {
@@ -48,7 +50,8 @@ document.addEventListener("fullscreenchange",()=>{
 let photos=photoAssets, photoIndex=-1, particles;
 const editor=$("editor");
 let selectedOrb, flight, turn, frameId;
-const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+// Keep the full particle show on desktop, including embedded browser windows.
+const reduced=matchMedia("(prefers-reduced-motion: reduce) and (pointer: coarse) and (hover: none)");
 
 function updateHeartPhotos() {
   orbs.replaceChildren(...Array.from({length:Math.min(21,photos.length)},(_,i)=>{
@@ -69,7 +72,7 @@ function updateHeartPhotos() {
 
 updateHeartPhotos();
 try {
-  particles=createParticles(field);
+  particles=createParticles(field,reduced);
 } catch (error) {
   field.innerHTML='<p class="fallback">此浏览器暂时无法绘制粒子。<br>请用启用 WebGL 的浏览器打开。</p>';
   document.querySelectorAll(".segments button").forEach(button=>button.disabled=true);
@@ -126,7 +129,7 @@ function flyPhoto(open,source) {
     // Image decoding or a slow first frame must not skip the visible round stage.
     const dt=open && !photo.complete ? 0 : Math.max(0,Math.min(50,now-previous));
     previous=now;
-    const t=Math.min(1,Math.max(0,flight.progress+dt/(open ? 500 : -820)));
+    const t=Math.min(1,Math.max(0,flight.progress+dt/(open ? 400 : -650)));
     if (t===(open ? 1 : 0)) {
       flight=undefined;
       album.removeAttribute("data-flight");
@@ -198,7 +201,7 @@ function showNextPhoto(index=(photoIndex+1)%photos.length) {
   } else {
     // Turn the previous frame away before lifting the next picture from its orb.
     turn=card.animate([{transform:angle},{transform:"perspective(1200px) rotateY(-90deg) scale(.84)"}],
-      {duration:285,easing:"ease-in",fill:"forwards"});
+      {duration:220,easing:"ease-in",fill:"forwards"});
     turn.onfinish=()=>{
       stopTurn();
       display();
@@ -260,14 +263,14 @@ bindCamera({
     else if (state==="photo") showNextPhoto();
     else chooseMode(state);
   },
-  orient:(x,y)=>particles?.orient(x,y)
+  orient:(x,y,zoom)=>particles?.orient(x,y,zoom)
 });
 
 let demoTimer;
 let demoStep=0;
 const demo=[
   [4200,()=>chooseMode("scatter")],
-  [4350,()=>chooseMode("wreath")],
+  [4350,()=>chooseMode("gift")],
   [3750,()=>chooseMode("heart")],
   [4200,()=>chooseMode("scatter")],
   [2920,showNextPhoto],
@@ -290,10 +293,12 @@ function stopDemo() {
   delete page.dataset.demo;
 }
 
-if (particles) {
+if (particles && location.hash==="#heart-demo") {
+  chooseMode("heart");
+} else if (particles) {
   page.dataset.demo="";
   if (location.hash==="#photo-demo") {
-    chooseMode("wreath");
+    chooseMode("gift");
     demoStep=4;
   }
   queueDemo();

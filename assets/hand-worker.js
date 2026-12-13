@@ -3,11 +3,14 @@ let model;
 self.addEventListener("message",async ({data})=>{
   if (data.type==="init") {
     try {
-      const vision=await import("./vision.mjs");
+      const [vision,response]=await Promise.all([
+        import("./vision.mjs"),fetch("./hand_landmarker.task")
+      ]);
+      if (!response.ok) throw new Error("Cannot load hand model");
       const wasm=await vision.FilesetResolver.forVisionTasks("./wasm");
       model=await vision.HandLandmarker.createFromOptions(wasm,{
-        baseOptions:{modelAssetPath:"./hand_landmarker.task",delegate:"CPU"},
-        runningMode:"VIDEO",numHands:1,minHandDetectionConfidence:.55,minTrackingConfidence:.55
+        baseOptions:{modelAssetBuffer:response.body?.getReader() ?? new Uint8Array(await response.arrayBuffer()),delegate:"CPU"},
+        runningMode:"VIDEO",numHands:1,minHandDetectionConfidence:.45,minTrackingConfidence:.45
       });
       self.postMessage({ready:true});
     } catch (error) {
@@ -21,6 +24,6 @@ self.addEventListener("message",async ({data})=>{
   } catch (error) {
     self.postMessage({error:String(error)});
   } finally {
-    image.close();
+    image.close?.();
   }
 });
