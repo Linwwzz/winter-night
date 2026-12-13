@@ -14,7 +14,8 @@ async function christmasMusic() {
   // Short replies in the pauses between vocal phrases.
   const replies={3:[62,65],11:[65,67],15:[72,69,65],17:[69,67,65],
     19:[65,70],21:[67,70],25:[65,69,72],27:[70,69,65],31:[60,65,67]};
-  const bpm=100, beat=30/bpm, bar=4*beat, rate=24000, overlap=3;
+  const bpm=105, rate=24000, overlap=3;
+  const beat=Math.round(rate*30/bpm)/rate, bar=4*beat;
   const mix=new OfflineAudioContext(2,Math.round((melody.length+overlap)*bar*rate),rate);
   const felt=mix.createPeriodicWave(new Float32Array(6),new Float32Array([0,1,.23,.105,.035,.014]));
   const room=mix.createConvolver();

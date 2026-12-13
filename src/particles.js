@@ -60,28 +60,32 @@ function giftPoint(i,kind,u,v,t) {
   return i%4===0 ? [x,y,r] : i%4===1 ? [r,y,x] : i%4===2 ? [x,y,-r] : [-r,y,x];
 }
 
+const modelCount=23200, maxSnow=800;
 function makeParticles() {
   const rng=seededRandom(1209);
   const pine=seededRandom(2612);
   const signed=()=>rng()*2-1;
   const choose=items=>items[Math.floor(rng()*items.length)];
-  const count=23500;
+  const count=modelCount+maxSnow;
   const data={
     position:new Float32Array(count*3), aCloud:new Float32Array(count*3),
     aHeart:new Float32Array(count*4), aGift:new Float32Array(count*3),
     aColor:new Float32Array(count*3), aStyle:new Float32Array(count*4)
   };
   for (let i=0;i<count;i++) {
+    if (i>=modelCount) {
+      // Independent sky coordinates and depth, unaffected by the model's rotation.
+      data.aCloud.set([rng(),rng(),rng()],i*3);
+      data.aStyle.set([rng(),rng(),rng()*circle,7],i*4);
+      continue;
+    }
     const h=1-Math.pow(rng(),.62);
     const angle=rng()*circle;
     const reach=Math.sqrt(rng());
     let x=0,y=0,z=0;
     let color=choose([jade,jade,jade,emerald,emerald,emerald,frost,pearl,ruby]);
     let size=1.1+rng()**2*3.7, power=.27+rng()*.65, kind=0;
-    if(i>=23200) {
-      kind=7; size=i%13===0 ? 13 : 2.7; power=.26+rng()*.45;
-      color=choose([white,gold,pearl]);
-    } else if(i>=20500) {
+    if(i>=20500) {
       kind=6; size=1.7+rng()*4.4; power=.46+rng()*.42;
       color=choose([gold,pearl,white]);
     } else if(i<720) {
@@ -330,19 +334,20 @@ const vertex=`
   void main() {
     float kind=aStyle.w;
     if(kind==7.) {
-      // Snow stays in the night sky as the main object turns or changes shape.
-      float depth=.5+.5*aCloud.z;
-      bool flake=aStyle.x>10.;
-      float speed=.036+.104*depth*depth+(flake ? .025 : 0.);
-      float fall=fract(aHeart.z+uTime*speed);
-      float wind=.035*sin(uTime*.73+aStyle.z)+.015*sin(uTime*.35)+.075*fall;
-      float x=fract(4.31*aCloud.x+wind/uStretch);
-      gl_Position=vec4((vec2(x,1.-fall)*2.-1.)*1.07,.998,1.);
-      gl_PointSize=uResolution*(flake ? 11.+12.*depth : 2.+6.*depth);
-      vAngle=aStyle.z+uTime*(.48+aCloud.x);
-      vColor=vec3(.74,.89,1.);
-      vPower=(flake ? .62 : .22+.48*depth)*(.86+.14*sin(uTime*2.+aStyle.z));
-      vFlare=0.;
+      float depth=aCloud.z;
+      bool flake=aStyle.x<.21;
+      float speed=.038+.082*depth+.024*aStyle.y;
+      float fall=fract(aCloud.y+uTime*speed);
+      float sway=sin(uTime*(.53+.34*depth)+aStyle.z);
+      float wind=.009*uTime+.022*sin(.42*uTime)+.027*sway;
+      float x=fract(aCloud.x+wind*(.38+.75*depth)/uStretch);
+      gl_Position=vec4((vec2(x,1.-fall)*2.-1.)*1.10,.998,1.);
+      float diameter=flake ? 12.+20.*depth*depth : 3.+7.*depth;
+      gl_PointSize=uResolution*diameter*mix(.82,1.08,smoothstep(.45,1.5,uStretch));
+      vAngle=aStyle.z+uTime*(aStyle.y-.5)*1.4+.44*sway;
+      vColor=mix(vec3(.58,.76,1.),vec3(.97,.99,1.),depth);
+      vPower=(flake ? .46+.36*depth : .31+.61*depth)*(.90+.10*sway);
+      vFlare=flake ? .78+.22*cos(1.3*uTime+aStyle.z) : 0.;
       vKind=flake ? 7. : 0.;
       return;
     }
@@ -385,7 +390,7 @@ const vertex=`
     }
     vec4 view=modelViewMatrix*vec4(p,1.);
     // Send sparks out from the rotating surface, reaching both ends of a wide or tall view.
-    float drift=kind==0. && aStyle.z<1.58 ? (w.x+w.w)*(1.-fountain) : 0.;
+    float drift=kind==0. && aStyle.z<.95 ? (w.x+w.w)*(1.-fountain) : 0.;
     float age=fract(uBeat+aHeart.z);
     if(drift>0.) {
       vec2 ray=normalize(mix(aCloud.xy,p.xy,w.w)+vec2(.0001));
@@ -495,8 +500,9 @@ const vertex=`
       vec3 ember=mix(vec3(.04,1.,.69),vec3(1.,.017,.045),w.w);
       vec3 glow=mix(ember,vec3(1.,.64,.16),smoothstep(-.4,.16,aCloud.z));
       vColor=mix(vColor,mix(glow,vec3(1.,.91,.63),flash),drift);
-      vPower=mix(vPower,(1.45+1.9*flash)*smoothstep(.0,.08,age)*(1.-smoothstep(.57,1.,age)),drift);
+      vPower=mix(vPower,(.72*(1.45+1.9*flash))*smoothstep(.0,.08,age)*(1.-smoothstep(.57,1.,age)),drift);
       vPower*=1.-.52*w.x;
+      vPower*=1.-w.w*drift*(.30+.70*step(.68,aStyle.z));
       size*=1.+drift*(.13+.65*flash);
     }
     if(fountain>0.) {
@@ -513,6 +519,8 @@ const vertex=`
     }
     vPower*=1.+motion*.98;
     vPower*=.18+.82*reveal;
+    // Fade the scattered stars behind the album, leaving the snow in motion.
+    vPower*=1.-uAlbum*w.y;
     // Compensate for the wider spacing of the star field on landscape screens.
     size*=1.+.20*smoothstep(.8,1.8,uStretch)*max(w.y,burst);
     gl_PointSize=max(1.,size*uPixel*depth);
@@ -529,12 +537,15 @@ const glow=`
     if(vKind==7.) {
       // Fold into six sectors, then draw a stem and two pairs of side branches.
       vec2 p=uv-.5;
+      p.x/=vFlare;
       float a=mod(atan(p.y,p.x+.00001)+vAngle+.523599,1.047198)-.523599;
       vec2 q=length(p)*vec2(cos(a),abs(sin(a)));
-      float twig=abs(q.x-.72*q.y-.23);
-      float d=min(q.y,max(min(twig,abs(q.x-.72*q.y-.13)),q.y-.11));
-      float ice=(1.-smoothstep(.014,.064,d))*(1.-smoothstep(.38,.46,q.x));
-      gl_FragColor=vec4(vColor,vPower*(ice+.33*exp(-16.*dot(p,p))));
+      float twig=max(abs(q.x-.82*q.y-.235),q.y-.124);
+      float inner=max(abs(q.x-.76*q.y-.116),q.y-.07);
+      float d=min(q.y,min(twig,inner));
+      float aa=.52*fwidth(uv.x);
+      float ice=(1.-smoothstep(.018,.024+aa,d))*(1.-smoothstep(.39,.45,q.x));
+      gl_FragColor=vec4(vColor,vPower*(ice+.26*exp(-13.*dot(p,p))));
       return;
     }
     if (vFlare>0.) {
@@ -636,6 +647,8 @@ export function createParticles(container,motion) {
     const {clientWidth:w,clientHeight:h}=container;
     if (!h || !w) return;
     width=w; height=h;
+    const snowCount=Math.min(maxSnow,Math.round(185+w*h/2150));
+    geometry.setDrawRange(0,modelCount+snowCount);
     pixelsPerUnit=h/(2*half);
     const room=w/pixelsPerUnit*(desktop.matches ? .272 : .46);
     camera.aspect=w/h;
