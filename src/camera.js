@@ -127,13 +127,22 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
       try { return await startHandWorker(); }
       catch { /* Use the main thread in browsers that cannot initialize MediaPipe in a worker. */ }
     }
-    const [vision,response]=await Promise.all([
-      import("./assets/vision.mjs"),fetch("./assets/hand_landmarker.task")
-    ]);
-    if (!response.ok) throw new Error("Cannot load hand model");
+    // Start WASM and the model together even when the browser cannot run a worker.
+    async function downloadModel() {
+      const response=await fetch("./assets/hand_landmarker.task",{cache:"force-cache"});
+      if (!response.ok) throw new Error("Cannot load hand model");
+      return new Uint8Array(await response.arrayBuffer());
+    }
+    const modelAssetBuffer=typeof ReadableStream==="function" ? new ReadableStream({
+      async start(controller) {
+        controller.enqueue(await downloadModel());
+        controller.close();
+      }
+    }).getReader() : await downloadModel();
+    const vision=await import("./assets/vision.mjs");
     const wasm=await vision.FilesetResolver.forVisionTasks("./assets/wasm");
     const model=await vision.HandLandmarker.createFromOptions(wasm,{
-      baseOptions:{modelAssetBuffer:response.body?.getReader() ?? new Uint8Array(await response.arrayBuffer()),delegate:"CPU"},
+      baseOptions:{modelAssetBuffer,delegate:"CPU"},
       runningMode:"VIDEO",numHands:1,minHandDetectionConfidence:.45,minTrackingConfidence:.45
     });
     return {

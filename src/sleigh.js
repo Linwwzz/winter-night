@@ -50,6 +50,11 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
   const ctx=canvas.getContext("2d",{willReadFrequently:true});
   ctx.lineCap=ctx.lineJoin="round";
   let cursor=0;
+  // Read the native canvas matrix once per moving part, not once per spark.
+  function transform() {
+    const {a,b,c,d,e,f}=ctx.getTransform();
+    return {a,b,c,d,e,f};
+  }
   function dot(m,x,y,size,r,g,b,alpha=1) {
     const data=buffer.array;
     data[cursor++]=m.a*x+m.c*y+m.e;
@@ -77,7 +82,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
         pixels[i]/255,pixels[i+1]/255,pixels[i+2]/255);
     }
     return ()=>{
-      const m=ctx.getTransform();
+      const m=transform();
       for(let i=0;i<points.length;i+=6)
         dot(m,points[i],points[i+1],points[i+2],points[i+3],points[i+4],points[i+5]);
     };
@@ -127,7 +132,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
       ctx.restore();
     }
     body();
-    dot(ctx.getTransform(),37,-21,12,1,.025,.06);
+    dot(transform(),37,-21,12,1,.025,.06);
     ctx.restore();
   }
   const arm=cloud(()=>{
@@ -161,7 +166,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
   const fallTime=1.22, burstTime=.86;
   function parcel(age,i,[red,green,blue],detail=0) {
     ctx.rotate((i%2 ? -1 : 1)*(detail ? .26+age*1.7 : age*3));
-    const m=ctx.getTransform();
+    const m=transform();
     const step=detail ? 1 : 2, tilt=detail ? .31+.13*Math.sin(i+age*4) : .23;
     for(let face=0;face<4;face++) {
       const angle=face*Math.PI/2+age*2.7+i, c=Math.cos(angle),s=Math.sin(angle);
@@ -241,7 +246,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
         ctx.scale(px,px);
         parcel(t,i,wraps[i],px/s);
       } else {
-        firework(ctx.getTransform(),(age-airTime)/fireworkTime,i,Math.min(width*.14,height*.124)*size,wraps[i]);
+        firework(transform(),(age-airTime)/fireworkTime,i,Math.min(width*.14,height*.124)*size,wraps[i]);
       }
     }
   }
@@ -265,12 +270,12 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
     uniforms.flightTime.value=time;
     const flip=Math.floor(clock/duration)%2;
     ctx.setTransform(flip ? -1 : 1,0,0,1,flip ? width : 0,0);
-    const sky=ctx.getTransform();
+    const sky=transform();
     ctx.save();
     ctx.translate(x,y);
     ctx.rotate(Math.atan2(altitude(t+.1)-y,.1*speed)*.55);
     ctx.scale(s,s);
-    const harness=ctx.getTransform();
+    const harness=transform();
     for(let i=0;i<78;i++) {
       const a=i/77;
       dot(harness,24+152*a,-6-12*a+6*Math.sin(a*Math.PI*2),3.5,1,.78,.26);
@@ -306,7 +311,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
           ctx.scale(size,size);
           parcel(age,i,color);
         } else {
-          firework(ctx.getTransform(),(age-fallTime)/burstTime,i,Math.min(width*.18,height*.15,170),color);
+          firework(transform(),(age-fallTime)/burstTime,i,Math.min(width*.18,height*.15,170),color);
         }
         ctx.restore();
       }

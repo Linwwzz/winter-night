@@ -606,7 +606,8 @@ export function createParticles(container,motion) {
   let turn=.3, spin=.3, velocity=0, previous=0, nextFrame=0;
   let palmTargetX=0, palmTargetY=0, palmX=0, palmY=0;
   let targetZoom=1, palmZoom=1, zoom=1, basePixel=1;
-  let pixelsPerUnit=1, width=0, height=0, resolution=1, maxResolution=1, frameCount=0, lateFrames=0;
+  let pixelsPerUnit=1, width=0, height=0, resolution=1, maxResolution=1;
+  let frameCount=0, frameTime=0, smoothWindows=0;
   const desktop=matchMedia("(min-width:761px)");
   const heartPhotos=container.parentNode.querySelector(".heart-photos");
   const projection=new Vector3();
@@ -648,14 +649,14 @@ export function createParticles(container,motion) {
     });
   }
   function resizeBuffer() {
-    renderer.setPixelRatio(resolution);
+    renderer.setDrawingBufferSize(width,height,resolution);
     uniforms.uResolution.value=resolution;
-    renderer.setSize(width,height,false);
     basePixel=resolution*Math.max(.60,Math.min(1.85,pixelsPerUnit/94))*Math.max(.65,scale.x);
   }
   function resize() {
     const {clientWidth:w,clientHeight:h}=container;
     if (!h || !w) return;
+    const resized=width!==w || height!==h;
     width=w; height=h;
     const snowGroups=Math.min(maxSnowGroups,Math.round(23+w*h/17200));
     geometry.setDrawRange(0,modelCount+snowGroups*snowStride);
@@ -673,7 +674,10 @@ export function createParticles(container,motion) {
     const previousLimit=maxResolution;
     maxResolution=Math.min(Math.max(1.35,devicePixelRatio),2.5,Math.sqrt(3750000/(w*h)));
     resolution=Math.min(maxResolution,resolution*maxResolution/previousLimit);
-    resizeBuffer();
+    if (resized || previousLimit!==maxResolution) {
+      frameCount=frameTime=smoothWindows=0;
+      resizeBuffer();
+    }
     thumbnails=[...heartPhotos.querySelectorAll("button")];
     heartPhotos.style.setProperty("--card-width",Math.max(25,pixelsPerUnit*scale.z*.405)+"px");
     placeThumbnails(uniforms.uTime.value);
@@ -688,15 +692,25 @@ export function createParticles(container,motion) {
     const frameMs=previous ? now-previous : interval;
     const elapsed=Math.min(frameMs/1000,.045);
     previous=now;
-    if (frameMs<150) {
-      frameCount++;
-      if (frameMs>21) lateFrames++;
-      if (frameCount===48) {
-        if (lateFrames>=9 && resolution>maxResolution*.66) {
-          resolution=Math.max(maxResolution*.66,resolution*.84);
+    // At 90 Hz, a healthy 60 fps alternates 11 and 22 ms frames. Measure the whole window.
+    if (frameMs>=150) {
+      frameCount=frameTime=smoothWindows=0;
+    } else {
+      frameTime+=frameMs;
+      if (++frameCount===48) {
+        const fps=48000/frameTime;
+        smoothWindows=fps>=57 ? smoothWindows+1 : 0;
+        let next=resolution;
+        if (fps<50) next=Math.max(maxResolution*.66,resolution*.84);
+        else if (smoothWindows>=3 && resolution<maxResolution) {
+          next=Math.min(maxResolution,resolution+.12*maxResolution);
+          smoothWindows=0;
+        }
+        if (next!==resolution) {
+          resolution=next;
           resizeBuffer();
         }
-        frameCount=lateFrames=0;
+        frameCount=frameTime=0;
       }
     }
     const progress=transitionDuration ? Math.min(1,Math.max(0,(now-transitionStart)/transitionDuration)) : 1;
