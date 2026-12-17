@@ -58,6 +58,31 @@ export function pinchGap(hand,ratio) {
   return distance(hand[4],hand[8],ratio)/Math.max(distance(hand[0],hand[9],ratio),distance(hand[5],hand[17],ratio),.001);
 }
 
+// Only learn from separated fingers with visible edges. Limit the correction
+// so a briefly tilted hand cannot turn a loose gesture into a pinch.
+function fingerProfile() {
+  const widths=[];
+  let offset=0;
+  return ({points,edges},ratio,gap)=>{
+    if (gap>.46 && edges) {
+      const palm=Math.max(distance(points[0],points[9],ratio),distance(points[5],points[17],ratio),.001);
+      for (const i of [2,7]) {
+        if (!edges[i] || !edges[i+1]) continue;
+        const width=distance(edges[i],edges[i+1],ratio)/palm;
+        const delta=width-(i===2 ? .25 : .19);
+        if (Math.abs(delta)>.085) continue;
+        widths.push(delta);
+        if (widths.length>21) widths.shift();
+        if (widths.length>=7) {
+          const median=widths.slice().sort((a,b)=>a-b)[widths.length>>1];
+          offset+=.18*(Math.max(-.022,Math.min(.022,median*.55))-offset);
+        }
+      }
+    }
+    return offset;
+  };
+}
+
 export function classify(hand, ratio, previous, canOpenGift=false, gap,support=handSupport(hand)) {
   const {points,reach,tipGap,edges,world,unit}=support;
   gap??=pinchGap(points,ratio);
@@ -81,8 +106,13 @@ export function classify(hand, ratio, previous, canOpenGift=false, gap,support=h
   // The thumb often overlaps a curled index finger in a fist.
   if (world && !index && !tail && span(0,8)<1.14 && span(5,8)<.60 &&
       span(0,4)<1.32 && d(5,8)<.60*scale && d(0,4)<1.4*scale) return "tree";
+  // While closing a fist the thumb can still be high, but the curled
+  // fingertip is already against the base of the index, unlike a small heart.
+  if (world && !tail && reach[1]<.78 && d(5,8)<.38*scale && span(0,8)<1.15 &&
+      span(0,4)<1.38 && d(0,4)<1.6*scale) return "neutral";
   // Fingers crossing at different depths are not a pinch.
   const opening=edges?.[25] && edges[26] ? distance(edges[25],edges[26],ratio)/scale : 0;
+  const contactGap=gap-(support.pinchOffset||0);
   const pinch=tipGap>(previous==="photo" ? .42 : .32) ? "neutral" : opening>.05 ? "ready" : "photo";
   // A finger heart opens beyond the crossing. A pinch narrows towards the tips.
   const jointGap=d(3,7)/scale;
@@ -97,13 +127,13 @@ export function classify(hand, ratio, previous, canOpenGift=false, gap,support=h
   const profile=tail===0 && width<.8*scale && d(4,9)>.65*scale &&
     (d(0,4)<1.10*scale || previous==="ready" || previous==="photo") &&
     d(4,17)>.81*scale && d(4,12)>.48*scale && d(0,4)>.75*scale;
-  if (profile && gap<.32 && d(8,9)>.47*scale && d(5,8)>.33*scale) return pinch;
+  if (profile && contactGap<.32 && d(8,9)>.47*scale && d(5,8)>.33*scale) return pinch;
   if (profile && gap>=.32 && gap<.94 && d(8,9)>.44*scale && d(0,8)>.95*scale) return "ready";
   // A sideways pinch folds the index toward the wrist, but both tips stay outside the palm.
   const outside=d(4,9)>.74*scale && d(8,9)>.72*scale &&
     d(5,8)>.54*scale && d(4,5)>.56*scale;
   if (outside && tail===0 && d(0,4)<1.6*scale && d(0,8)>1.02*scale) {
-    if (gap<.31) return pinch;
+    if (contactGap<.31) return pinch;
     if (gap<1.22 && d(0,4)>1.02*scale) return "ready";
   }
   // Compare to the wrist so turning the hand doesn't turn a heart into a pinch.
@@ -119,7 +149,7 @@ export function classify(hand, ratio, previous, canOpenGift=false, gap,support=h
   const pinchLimit = previous==="photo" ? .34 : .26;
   // In a fist the fingertips can overlap, but the index is curled back towards the palm.
   const pinching=index || tail>=2 || (d(0,8)>1.28*scale && d(0,8)>d(0,6)+.06*scale);
-  if (gap<pinchLimit && pinching && d(0,8)>1.05*scale && d(0,8)<2*scale && (d(4,6)>.29*scale || d(0,8)>d(0,6))) return pinch;
+  if (contactGap<pinchLimit && pinching && d(0,8)>1.05*scale && d(0,8)<2*scale && (d(4,6)>.29*scale || d(0,8)>d(0,6))) return pinch;
   if (index && middle && !ring && !pinky && span(4,8)>.42 &&
       Math.max(d(8,12)/scale,span(8,12))>.28 && span(12,16)>.43) return "close";
   // A side-on pinch can look like an open hand as the fingertips separate.
@@ -137,7 +167,41 @@ export function classify(hand, ratio, previous, canOpenGift=false, gap,support=h
   return "neutral";
 }
 
-export function gestureLatch(onGesture) {
+// Near edge-on, the detector sometimes interchanges the index and middle
+// fingers. Require an observed release on that side before trusting another
+// fingertip, and use the same contact for both recognition and re-arming.
+export function gestureTracker(onGesture,onProgress) {
+  const accept=gestureLatch(onGesture,onProgress);
+  let pose="missing",lastHand=-Infinity,sideOpen=-Infinity,profile;
+  return (support,ratio,now,canOpenGift)=>{
+    if (!support) return pose=accept("missing",now);
+    if (now-lastHand>850) profile=fingerProfile();
+    if (now-lastHand>300) sideOpen=-Infinity;
+    lastHand=now;
+    const {points,world,unit,edges}=support;
+    const d=(a,b)=>distance(points[a],points[b],ratio);
+    const width=d(5,17),scale=Math.max(.001,d(0,9),width);
+    let gap=d(4,8)/scale,depth=support.tipGap;
+    support.pinchOffset=profile(support,ratio,gap);
+    let state=classify(points,ratio,pose,canOpenGift,gap,support);
+    if (world && width<.57*scale) {
+      const adjacent=d(4,12)/scale,adjacentDepth=distance3(world[4],world[12])/unit;
+      if (gap>.82 && depth>.72 && adjacent>.72) sideOpen=now;
+      if ((now-sideOpen<1200 || pose==="photo") && width<.52*scale && gap>.33 &&
+          (state==="neutral" || state==="ready" || state==="scatter") &&
+          adjacent<.18 && adjacentDepth<.44 && adjacent+adjacentDepth<.52 &&
+          d(0,4)>1.21*scale && d(0,12)>1.16*scale && d(3,11)>.13*scale &&
+          d(8,12)>.32*scale && !edges?.[25]) {
+        gap=adjacent;
+        depth=adjacentDepth;
+        state="photo";
+      }
+    }
+    return pose=accept(state,now,gap,depth);
+  };
+}
+
+export function gestureLatch(onGesture,onProgress) {
   let candidate, since=0, latched="neutral";
   let lastTime=0, photoLocked=false, releaseStart, lastPhoto=-Infinity, lastHeart=-Infinity;
   const recent=[];
@@ -155,7 +219,9 @@ export function gestureLatch(onGesture) {
     const released=gap>.38 && (tipGap===undefined || tipGap>.28);
     if (photoLocked && (released || (gap===undefined && state==="neutral"))) {
       releaseStart??=now;
-      if (now-releaseStart>=65) {
+      // A slight, short-lived increase can be tracking noise as a hand turns.
+      const clear=gap>.48 && (tipGap===undefined || tipGap>.36);
+      if (now-releaseStart>=(clear ? 65 : 165)) {
         photoLocked=false;
         if (latched==="photo") latched="ready";
         recent.length=0;
@@ -170,6 +236,14 @@ export function gestureLatch(onGesture) {
     if (recent.length>4) recent.shift();
     // Count the first matching frames towards the hold, even at low camera FPS.
     const votes=recent.filter(frame=>frame.state===state);
+    const delay=state==="ready" ? 0 : state==="missing" ? 300 :
+      state==="neutral" ? (latched==="heart" ? 650 : 165) :
+      state==="gift" ? 235 : state==="photo" ? 215 :
+      state==="tree" ? (latched==="missing" ? 360 : 225) : 185;
+    if (onProgress && state!==latched && votes.length>=2 && delay && !(state==="photo" && photoLocked)) {
+      const held=now-(state===candidate ? since : votes[0].now);
+      onProgress(state,Math.min(.92,votes.length/3,held/delay));
+    }
     if (!quickPinch && votes.length<3) {
       if (!recent.some(frame=>frame.state===candidate)) candidate=undefined;
       return latched;
@@ -181,14 +255,15 @@ export function gestureLatch(onGesture) {
     }
     // An occluded pinky can briefly reappear while the other three fingers stay up.
     if (state==="scatter" && recent.some(frame=>frame.state==="gift")) return latched;
-    const delay=state==="ready" ? 0 : state==="missing" ? 300 :
-      state==="neutral" ? (latched==="heart" ? 650 : 165) :
-      state==="gift" ? 235 : state==="photo" ? 215 : state==="tree" ? 225 : 185;
     if (state!==latched && (quickPinch || now-since>=delay)) {
-      if (state==="photo" && (photoLocked || now-lastPhoto<360)) return latched;
+      if (state==="photo" && photoLocked) {
+        // Show the release hint again after an occlusion, without paging.
+        latched="photo";
+        return latched;
+      }
+      if (state==="photo" && now-lastPhoto<360) return latched;
       latched=state;
       if (state==="heart") lastHeart=now;
-      if (state==="missing") photoLocked=false;
       if (state==="photo") {
         photoLocked=true;
         lastPhoto=now;

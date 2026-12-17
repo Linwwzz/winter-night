@@ -60,7 +60,7 @@ function giftPoint(i,kind,u,v,t) {
   return i%4===0 ? [x,y,r] : i%4===1 ? [r,y,x] : i%4===2 ? [x,y,-r] : [-r,y,x];
 }
 
-const modelCount=23200, maxSnowGroups=100;
+const modelCount=23200, trailCount=1440, maxSnowGroups=100;
 // Each group contains a six-armed crystal and seven free snow particles.
 const branch=[[.25,0],[.5,0],[.75,0],[1,0],[.72,.21],[.72,-.21]];
 const crystalSize=1+6*branch.length, snowStride=crystalSize+7;
@@ -69,7 +69,7 @@ function makeParticles() {
   const pine=seededRandom(2612);
   const signed=()=>rng()*2-1;
   const choose=items=>items[Math.floor(rng()*items.length)];
-  const count=modelCount+maxSnowGroups*snowStride;
+  const count=modelCount+trailCount+maxSnowGroups*snowStride;
   const data={
     position:new Float32Array(count*3), aCloud:new Float32Array(count*3),
     aHeart:new Float32Array(count*4), aGift:new Float32Array(count*3),
@@ -159,8 +159,14 @@ function makeParticles() {
       data.aGift.set(giftPoint(i,kind,angle/Math.PI-1,v,rng()),i*3);
     }
   }
-  for (let i=modelCount;i<count;i++) {
-    const j=(i-modelCount)%snowStride;
+  for (let i=modelCount;i<modelCount+trailCount;i++) {
+    const j=i-modelCount;
+    data.position.set([j%3,j/trailCount,rng()**3],i*3);
+    data.aCloud.set([signed(),signed(),signed()],i*3);
+    data.aStyle.set([2+rng()**3*7,rng(),rng()*circle,9],i*4);
+  }
+  for (let i=modelCount+trailCount;i<count;i++) {
+    const j=(i-modelCount-trailCount)%snowStride;
     const root=j<crystalSize ? i-j : i;
     if (i===root) {
       data.aCloud.set([rng(),rng(),rng()],i*3);
@@ -200,7 +206,9 @@ const vertex=`
   uniform vec2 uHeartScale;
   uniform float uTime, uPixel, uTurn, uSpin, uStretch, uTilt, uSweep, uPulse, uBeat, uBloom, uAlbum;
   uniform float uOpen,uGiftTime,uResolution;
-  uniform vec2 uSnowPixel;
+  uniform vec2 uSnowPixel,uLook;
+  uniform vec2 uTrack[15];
+  uniform float uTouch,uTempo;
   attribute vec3 aCloud,aGift,aColor;
   attribute vec4 aStyle,aHeart;
   varying vec3 vColor;
@@ -346,6 +354,36 @@ const vertex=`
   }
   void main() {
     float kind=aStyle.w;
+    // Three luminous filaments share the palm's path, with progressively
+    // wider orbits and free-flying embers towards the end of the trail.
+    if(kind==9.) {
+      if(uTouch<.01) { gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; return; }
+      float t=position.y, tail=1.-t;
+      float sampleAt=t*14.;
+      int i=int(sampleAt);
+      vec2 anchor=mix(uTrack[i],uTrack[i+1],fract(sampleAt));
+      float angle=position.x*2.094395+uTime*4.3-t*12.6;
+      float r=.011+.070*t+.042*sin(t*3.14159);
+      vec3 p=vec3(cos(angle),sin(angle)*.74,sin(angle+.8))*r;
+      p+=aCloud*(.005+(.05+.23*t)*position.z);
+      float perspective=1./(1.-p.z*1.45);
+      gl_Position=vec4(anchor+p.xy*min(1.,uStretch)/vec2(uStretch,1.)*perspective,.1-p.z,1.);
+      float blink=pow(.5+.5*cos(aStyle.z+uTime*5.4),6.);
+      vec3 hue=position.x<.5 ? vec3(1.,.58,.09) : position.x<1.5 ? vec3(.16,.98,.84) : vec3(1.,.89,.60);
+      hue=mix(hue,vec3(1.,.11,.36),uMix.z*step(.5,position.x)*step(position.x,1.5));
+      vColor=mix(hue,vec3(1.,.97,.74),.8*pow(tail,8.));
+      vAngle=angle*.1;
+      vKind=position.y==0. ? 4. : (aStyle.y>.975 ? 1. : 0.);
+      vFlare=vKind==1. ? 1.3 : 0.;
+      // As the palm rests, the path collapses. Leave a single soft star
+      // instead of stacking the light of every filament on the same spot.
+      float spread=length((uTrack[0]-uTrack[12])*vec2(uStretch,1.))/min(1.,uStretch);
+      float flow=vKind==4. ? 1. : smoothstep(.02,.30,spread);
+      vPower=uTouch*sqrt(tail)*(.98+1.15*blink)*perspective*(.055+.945*flow);
+      float size=vKind==4. ? 115. : vKind==1. ? 18.+31.*blink : aStyle.x*1.35;
+      gl_PointSize=max(1.,uPixel*size*(.6+.5*tail)*perspective*(.55+.45*flow));
+      return;
+    }
     if(kind==7.) {
       float depth=aCloud.z;
       float speed=.038+.082*depth+.024*aStyle.y;
@@ -354,25 +392,43 @@ const vertex=`
       float wind=.009*uTime+.022*sin(.42*uTime)+.027*sway;
       float x=fract(aCloud.x+wind*(.38+.75*depth)/uStretch);
       gl_Position=vec4((vec2(x,1.-fall)*2.-1.)*1.10,.998,1.);
+      // All points of one snow crystal share the same anchor and depth.
+      // Turn the flake as a unit so its branches stay attached in the wake.
+      vec2 aspect=vec2(uStretch,1.);
+      float span=min(1.,uStretch);
+      gl_Position.xy-=uLook*(.014+.081*depth*depth)*span/aspect;
+      float wake=0.;
+      if (uTouch>.01) {
+        vec2 d=(gl_Position.xy-uTrack[0])*aspect;
+        wake=uTouch*(.25+.75*depth)*(1.-smoothstep(.0,.49*span,length(d)));
+        vec2 gust=clamp((uTrack[0]-uTrack[5])*aspect,vec2(-.2),vec2(.2));
+        gl_Position.xy+=(rotation(-1.45*wake)*d*(1.+.55*wake)-d+.53*gust*wake)/aspect;
+      }
       float screen=mix(.82,1.08,smoothstep(.45,1.5,uStretch));
-      vAngle=aStyle.z+uTime*(aStyle.y-.5)*1.4+.44*sway;
+      vAngle=aStyle.z+uTime*(aStyle.y-.5)*1.4+.44*sway-1.9*wake;
       vColor=mix(vec3(.58,.76,1.),vec3(.97,.99,1.),depth);
       vPower=(.31+.61*depth)*(.90+.10*sway);
       vFlare=0.;
       vKind=0.;
-      float diameter=3.+7.*depth;
+      float diameter=2.4+7.*depth;
+      if(aStyle.x==0.) {
+        float nearLens=smoothstep(.80,1.,depth);
+        diameter+=nearLens*11.;
+        vPower*=1.-.65*nearLens;
+      }
       if(aStyle.x>0.) {
         float glow=.5+.5*sin(3.2*uTime+position.z+4.*length(position.xy));
         float drift=smoothstep(.79,.98,fall)+1.-smoothstep(.02,.16,fall);
         vec2 offset=rotation(vAngle)*position.xy;
-        offset.x*=.84+.16*cos(1.3*uTime+aStyle.z);
+        offset.x*=.82+.18*cos(1.3*uTime+aStyle.z+2.*wake);
         offset+=drift*vec2(cos(position.z),sin(position.z))*.85;
-        gl_Position.xy+=offset*(11.+11.*depth*depth)*screen*uSnowPixel;
+        gl_Position.xy+=offset*(7.+15.*depth*depth)*screen*uSnowPixel;
         diameter=(3.7+2.8*depth+.9*glow)*(aStyle.x==2. ? 1.65 : 1.);
         vPower=(.62+.48*depth)*(.72+.54*glow)*(1.-.75*drift);
         vColor=mix(vec3(.46,.78,1.),vec3(.97,.99,1.),glow);
       }
-      gl_PointSize=uResolution*diameter*screen;
+      vColor=mix(vColor,vec3(1.,.88,.61),.76*wake);
+      gl_PointSize=uResolution*diameter*screen*(1.+.18*wake);
       return;
     }
     float wave=position.y*2.4-uTime*1.9;
@@ -412,6 +468,16 @@ const vertex=`
       vec3 spark=vec3(aCloud.x*(1.+5.*t),.35+(11.+6.*aCloud.y)*t*(1.-t),aCloud.z+2.*t);
       p=mix(p,spark*uScale.z,fountain);
     }
+    float dawn=0.;
+    if(kind==0. && aStyle.z>1. && aStyle.z<1.62 && uGiftTime>.12 && uGiftTime<1.62) {
+      float t=clamp((uGiftTime-.12)/1.50,0.,1.);
+      float a=atan(aCloud.y,aCloud.x)+t;
+      float wavefront=step(1.39,aStyle.z);
+      float r=mix((.09+.82*t)*abs(aCloud.z),(.40+4.6*t)*(.99+.023*aCloud.z),wavefront);
+      float h=mix(.46+4.7*fract(t*.98+aCloud.z*.54),.46+.3*t+.1*aCloud.y,wavefront);
+      dawn=w.w*smoothstep(.0,.16,t)*(1.-smoothstep(.50,1.,t));
+      p=mix(p,vec3(cos(a)*r,h,sin(a)*r)*uScale.z,dawn);
+    }
     vec4 view=modelViewMatrix*vec4(p,1.);
     // Send sparks out from the rotating surface, reaching both ends of a wide or tall view.
     float drift=kind==0. && aStyle.z<.95 ? (w.x+w.w)*(1.-fountain) : 0.;
@@ -423,14 +489,31 @@ const vertex=`
       view.xy=mix(view.xy,ray*vec2(uStretch,1.)*(-view.z*.43),drift*age*(.7+.3*age));
     }
     // In camera space the burst reaches the corners on both tall and wide screens.
-    float burst=0.;
+    float burst=0.,ribbon=0.;
     if (uBloom>0.) {
       float seed=aStyle.z/6.2831853;
-      burst=smoothstep(.25*seed,1.,uBloom);
-      vec2 ray=rotation(uTime*.86+3.*seed)*normalize(aCloud.xy+vec2(.0001));
-      float radius=1.58*sqrt(seed);
-      view.z=mix(view.z,-15.+5.*aCloud.z,burst);
-      view.xy=mix(view.xy,ray*radius*vec2(uStretch,1.)*(-view.z*.24),burst);
+      // Let the three comets lead a fraction of the sparks into the next
+      // shape. The rest still spread all the way to the screen corners.
+      if (kind==8. || (kind==0. && abs(aHeart.z)<.23)) {
+        float lane=kind==8. ? aGift.x : floor(3.*seed);
+        float tail=kind==8. ? aGift.y : fract(3.*seed);
+        float a=lane*2.094395+uTime*4.55-tail*3.75;
+        float r=.78-.64*tail+.028*sin(3.*a+tail*4.);
+        float scatter=kind==8. ? .005+.028*tail*tail : .032+.085*tail;
+        vec3 path=vec3(r*cos(a),r*sin(a),.53*sin(a+.47)+.18*cos(2.*a));
+        path+=aCloud*scatter;
+        vec2 span=mix(vec2(uStretch,1.),vec2(min(1.,uStretch)),.40);
+        path*=vec3(3.6*span,3.45);
+        path.z-=15.;
+        ribbon=smoothstep(.03,.72,uBloom);
+        view.xyz=mix(view.xyz,path,ribbon);
+      } else {
+        burst=smoothstep(.25*seed,1.,uBloom);
+        vec2 ray=rotation(uTime*.86+3.*seed)*normalize(aCloud.xy+vec2(.0001));
+        float radius=1.58*sqrt(seed);
+        view.z=mix(view.z,-15.+5.*aCloud.z,burst);
+        view.xy=mix(view.xy,ray*radius*vec2(uStretch,1.)*(-view.z*.24),burst);
+      }
     }
     float depth=clamp(15./-view.z,.48,4.8);
     float front=smoothstep(-1.6,1.45,view.z+15.);
@@ -456,16 +539,22 @@ const vertex=`
       size=mix(1.9+tail*3.1+flash*4.,88.,tip);
       vPower=(.24+1.44*front)*tail*(.62+1.25*flash);
       if(aGift.y>.001 && aGift.y<.004) {size=119.; vPower=.15+.25*front; vColor=hue;}
+      else if(ribbon>0.) {
+        float sparkle=.5+.5*cos(46.*aGift.y+uTime*6.);
+        size*=1.+ribbon*(.50+.26*sparkle)*(1.-tip);
+        vPower+=ribbon*sqrt(tail)*(.60+.70*sparkle);
+      }
       float height=fract(aGift.x/3.+uTime*.13-aGift.y*.27);
-      vPower*=mix(1.,smoothstep(.0,.03,min(height,1.-height)),w.x)*(1.-.86*uAlbum);
+      vPower*=mix(1.,smoothstep(.0,.03,min(height,1.-height)),w.x*(1.-ribbon))*(1.-.86*uAlbum);
     } else if(kind==6.) {
       size*=.79+w.y*(.82+1.23*flash);
       vPower*=.85+flash;
       vFlare=flash*w.y*.8;
     } else if(kind==4.) {
       size*=smoothstep(.52,.92,w.x);
-      vPower=aStyle.y*smoothstep(.5,.94,w.x)*(.88+.19*sin(uTime*2.));
-      vAngle=0.;
+      vPower=aStyle.y*smoothstep(.5,.94,w.x)*(.83+.16*sin(uTime*2.)+.39*uTempo);
+      size*=.84+.27*uTempo;
+      vAngle=uTime*.08;
     } else if(kind==1.) {
       vFlare=(.74+1.1*flash)*step(10.,size);
       size*=.72+.52*flash+w.y*.85-.24*w.z-.15*w.w-.19*w.x;
@@ -490,8 +579,8 @@ const vertex=`
       float chase=pow(.5+.5*cos(path-uTime*3.8),9.);
       float gold=w.x;
       vColor=mix(vColor,vec3(1.,.58+.32*chase,.16+.36*chase),gold);
-      size*=1.+gold*(-.21+.32*chase);
-      vPower*=1.+gold*(-.27+.65*chase);
+      size*=1.+gold*(-.11+.55*chase);
+      vPower*=1.+gold*(-.10+.94*chase+.31*uTempo);
     }
     if(w.z>0. && kind<7. && kind!=4.) {
       size*=1.+w.z*(kind==2. ? .86 : kind==6. ? .34 : .17);
@@ -529,17 +618,24 @@ const vertex=`
       vPower*=1.-w.w*drift*(.30+.70*step(.68,aStyle.z));
       size*=1.+drift*(.13+.65*flash);
     }
-    if(fountain>0.) {
-      vColor=mix(vColor,vec3(1.,.53+.39*flash,.11+.45*flash),fountain);
-      vPower=mix(vPower,.86+flash,fountain);
+    if(fountain+dawn>0.) {
+      vColor=mix(vColor,vec3(1.,.53+.39*flash,.11+.45*flash),fountain+dawn);
+      vPower=mix(vPower,.86+flash,fountain+dawn);
+      size+=dawn*(2.+4.*flash);
     }
     if(burst>0.) {
       vec3 tint=mix(vec3(.04,.96,.69),vec3(1.,.026,.05),smoothstep(.0,.45,uMix.w));
       tint=mix(tint,vec3(1.,.05,.15),smoothstep(.0,.45,uMix.z));
       vec3 spark=mix(tint,vec3(1.,.83,.44),.5+.5*sin(aStyle.z*7.+uTime*3.));
       vColor=mix(vColor,spark,burst);
-      vPower=mix(vPower,aStyle.y*(.85+flash),burst);
+      vPower=mix(vPower,aStyle.y*(.68+flash),burst);
       size=mix(size,kind==1. ? aStyle.x*1.55 : min(12.,aStyle.x*1.85),burst);
+    }
+    if(ribbon>0. && kind==0.) {
+      vec3 hot=mix(vec3(.09,1.,.78),vec3(1.,.08,.33),smoothstep(.0,.45,w.z+w.w));
+      vColor=mix(vColor,mix(hot,vec3(1.,.78,.31),smoothstep(-.55,.55,aCloud.y)),ribbon);
+      vPower=mix(vPower,(.67+1.2*flash)*(.65+.48*front),ribbon);
+      size=mix(size,4.5+5.*flash,ribbon);
     }
     vPower*=1.+motion*.98;
     vPower*=.18+.82*reveal;
@@ -547,8 +643,22 @@ const vertex=`
     vPower*=1.-uAlbum*w.y;
     // Compensate for the wider spacing of the star field on landscape screens.
     size*=1.+.20*smoothstep(.8,1.8,uStretch)*max(w.y,burst);
-    gl_PointSize=max(1.,size*uPixel*depth);
     gl_Position=projectionMatrix*view;
+    // Move the projected particles through a local vortex. Keep the tree's
+    // mounted ornaments anchored and let the centre spring back on release.
+    if(uTouch>.01 && kind!=4. && kind!=8. && gl_Position.w>0.) {
+      vec2 aspect=vec2(uStretch,1.);
+      vec2 d=(gl_Position.xy/gl_Position.w-uTrack[0])*aspect;
+      float pull=(1.-smoothstep(.015,.38*min(1.,uStretch),length(d)))*uTouch*(.35+.65*front);
+      if(pull>.001) {
+        vec2 next=rotation(1.38*pull)*d*(1.-.37*pull);
+        gl_Position.xy+=(next-d)/aspect*gl_Position.w;
+        vColor=mix(vColor,vec3(1.,.75,.30),.68*pull);
+        vPower*=1.+pull*1.2;
+        size*=1.+pull*.4;
+      }
+    }
+    gl_PointSize=max(1.,size*uPixel*depth);
   }`;
 
 const glow=`
@@ -570,7 +680,7 @@ const glow=`
     gl_FragColor=vec4(vColor,value*vPower);
   }`;
 
-export function createParticles(container,motion) {
+export function createParticles(container,motion,musicPosition) {
   const renderer=new WebGLRenderer({alpha:true,antialias:false,powerPreference:"high-performance"});
   renderer.setClearColor(0x000000,0);
   renderer.domElement.setAttribute("aria-hidden","true");
@@ -588,7 +698,19 @@ export function createParticles(container,motion) {
   }
   const weights=new Vector4(1,0,0,0), origin=weights.clone(), target=weights.clone();
   const scale=new Vector3(1,1,1), heartScale=new Vector2();
+  const track=Array.from({length:15},()=>new Vector2());
+  const cursor=new Vector2(),look=new Vector2();
+  let lastTouch=-Infinity, lastPointer=-Infinity, focus=0, rhythm=0;
+  function trace(x,y,fromPalm=false) {
+    if (albumOpen || motion.matches) return;
+    const now=performance.now();
+    cursor.set(x,y);
+    if (now-lastTouch>650) track.forEach(p=>p.copy(cursor));
+    lastTouch=now;
+    lastPointer=fromPalm ? -Infinity : now;
+  }
   const uniforms={
+    uTrack:{value:track},uTouch:{value:0},uTempo:{value:0},uLook:{value:new Vector2()},
     uMix:{value:weights},uTime:{value:0},uPixel:{value:1},uTurn:{value:.3},uTilt:{value:0},uAlbum:{value:0},
     uSpin:{value:0},uSweep:{value:1},uScale:{value:scale},uStretch:{value:1},
     uOpen:{value:0},uGiftTime:{value:-1},uResolution:{value:1},uSnowPixel:{value:new Vector2()},
@@ -661,7 +783,7 @@ export function createParticles(container,motion) {
     const resized=width!==w || height!==h;
     width=w; height=h;
     const snowGroups=Math.min(maxSnowGroups,Math.round(23+w*h/17200));
-    geometry.setDrawRange(0,modelCount+snowGroups*snowStride);
+    geometry.setDrawRange(0,modelCount+trailCount+snowGroups*snowStride);
     uniforms.uSnowPixel.value.set(2/w,2/h);
     pixelsPerUnit=h/(2*half);
     wide=w/h>1.1;
@@ -743,6 +865,14 @@ export function createParticles(container,motion) {
     const burst=!target.y && !motion.matches && progress<1 ? Math.sin(progress*Math.PI)**2 : 0;
     uniforms.uBloom.value=Math.max(burst,uniforms.uBloom.value-elapsed*5);
     const time=uniforms.uTime.value+=elapsed*pace;
+    const active=now-lastTouch<180 && !albumOpen && !motion.matches;
+    const strength=active ? Math.min(1,.26+track[0].distanceTo(cursor)*11) : 0;
+    uniforms.uTouch.value+=(strength-uniforms.uTouch.value)*(1-Math.exp(-elapsed*(active ? 21 : 5)));
+    if (active || uniforms.uTouch.value>.01) {
+      track[0].lerp(cursor,1-Math.exp(-elapsed*31));
+      const follow=1-Math.exp(-elapsed*22);
+      for(let i=1;i<track.length;i++) track[i].lerp(track[i-1],follow);
+    }
     turn=(turn+elapsed*.48*pace)%circle;
     spin+=elapsed*(.115*pace+velocity);
     velocity*=Math.exp(-elapsed*2.3);
@@ -750,10 +880,23 @@ export function createParticles(container,motion) {
     uniforms.uAlbum.value+=(Number(albumOpen)-uniforms.uAlbum.value)*(1-Math.exp(-elapsed*3.5));
     palmX+=(palmTargetX-palmX)*smooth;
     palmY+=(palmTargetY-palmY)*smooth;
+    const pointing=now-lastPointer<300 && !albumOpen && !motion.matches;
+    const ease=1-Math.exp(-elapsed*(pointing ? 8 : 3.9));
+    look.x+=((pointing ? cursor.x : 0)-look.x)*ease;
+    look.y+=((pointing ? cursor.y : 0)-look.y)*ease;
+    uniforms.uLook.value.set(look.x+palmX,look.y+palmY);
     uniforms.uTurn.value=turn;
     uniforms.uSpin.value=spin+palmX*1.45;
     uniforms.uTilt.value=palmY*.42;
-    const beat=time*4.4;
+    // Lock one heartbeat to each two beats, without jumping when audio starts.
+    const bar=motion.matches ? null : musicPosition?.();
+    rhythm+=elapsed*pace*(bar==null ? 4.4 : circle*.875);
+    if (bar!=null) {
+      const phase=bar*circle-rhythm;
+      rhythm+=Math.atan2(Math.sin(phase),Math.cos(phase))*(1-Math.exp(-elapsed*2.8));
+    }
+    const beat=rhythm+.54;
+    uniforms.uTempo.value=Math.pow(.5+.5*Math.cos(rhythm*2),6);
     uniforms.uBeat.value=(beat/circle)%1;
     const pulse=Math.pow(.5+.5*Math.cos(beat-.54),13);
     const echo=Math.pow(.5+.5*Math.cos(beat-2.05),16);
@@ -766,25 +909,26 @@ export function createParticles(container,motion) {
     const fraction=Math.max(0,Math.min(1,giftTime.value/.54,(unboxDuration-giftTime.value)/.47));
     const open=uniforms.uOpen.value=ring*fraction*fraction*(3-2*fraction);
     group.rotation.set(
-      -.11*palmY+ring*(.28+.08*Math.cos(time*.87))+love*.16*Math.cos(time*.84)+weights.x*.115*Math.sin(time*.68),
-      .34*palmX+ring*(.50+.36*Math.sin(time*.68+.65))*(1-.63*open)-love*.59*Math.sin(time*.91),
+      -.11*palmY-.14*look.y+ring*(.28+.08*Math.cos(time*.87))+love*.16*Math.cos(time*.84)+weights.x*.115*Math.sin(time*.68),
+      .34*palmX+.31*look.x+ring*(.50+.36*Math.sin(time*.68+.65))*(1-.63*open)-love*.59*Math.sin(time*.91),
       ring*.045*Math.sin(time*.7)+love*.042*Math.sin(time*.69));
     const ringFit=wide ? 1 : Math.min(1,(height-Math.min(310,height*.42))/(6.08*pixelsPerUnit*scale.z));
     // Ease the whole model above the open guide, leaving the snowfall full screen.
-    const covered=guideSpace ? Math.min(.28,Math.max(0,(guideSpace+85)/height-.15)) : 0;
+    focus+=(Number(page.hasAttribute("data-immersive"))-focus)*(motion.matches ? 1 : 1-Math.exp(-elapsed*7));
+    const covered=guideSpace ? Math.min(.28,Math.max(0,(guideSpace+85)/height-.15))*(1-focus) : 0;
     guideFit+=(covered*(1-weights.y)-guideFit)*(motion.matches ? 1 : 1-Math.exp(-elapsed*12));
     const fit=(1-.10*Math.max(Math.abs(palmX),Math.abs(palmY)))*(1-ring*(1-ringFit))*(1-guideFit);
     palmZoom+=(targetZoom-palmZoom)*(1-Math.exp(-elapsed*5.8));
     // Keep more headroom for the heart at the peak of a beat.
     zoom=palmZoom-Math.max(0,palmZoom-1)*(.52*love+.28*ring+.22*weights.y);
-    const modelZoom=zoom*(1-open*(wide ? .27 : .18));
+    const modelZoom=zoom*(1-open*(wide ? .27 : .18))*(1+focus*(wide ? .025 : .085)*(1-weights.y));
     group.scale.setScalar(fit*modelZoom);
     uniforms.uPixel.value=basePixel*modelZoom;
     const center=wide ? Math.max(.065,Math.min(.09,(1.85-width/height)*.13))*width*(1-weights.y) : 0;
     const heartCenter=wide ? Math.max(center,width*.075) : 0;
     const shift=center+(heartCenter-center)*(weights.z+.76*ring);
     const lift=wide ? .05+Math.max(.018,Math.min(.06,56/height-.05))*(weights.z+ring) : -.039*(1-weights.z-ring);
-    camera.setViewOffset(width,height,-shift,height*(lift+guideFit*.39),width,height);
+    camera.setViewOffset(width,height,-shift*(1-focus),height*(lift*(1-focus)+guideFit*.39),width,height);
     const followX=wide ? Math.min(1.1,width/pixelsPerUnit*.10) : width/pixelsPerUnit*.065;
     group.position.set(palmX*followX,palmY*.40-open*scale.z*.86,0);
     placeThumbnails(time);
@@ -803,11 +947,13 @@ export function createParticles(container,motion) {
   }
   let dragX;
   container.addEventListener("pointerdown", e=>{
+    trace(e.clientX/width*2-1,1-e.clientY/height*2);
     if (target.y<.5) return;
     dragX=e.clientX;
     container.setPointerCapture(e.pointerId);
   });
   container.addEventListener("pointermove",e=>{
+    trace(e.clientX/width*2-1,1-e.clientY/height*2);
     if (dragX===undefined) return;
     velocity=Math.max(-3,Math.min(3,(e.clientX-dragX)*.32));
     dragX=e.clientX;
@@ -816,6 +962,10 @@ export function createParticles(container,motion) {
   container.addEventListener("pointerup",endDrag);
   container.addEventListener("lostpointercapture",endDrag);
   return {
+    snapshot() {
+      renderer.render(scene,camera);
+      return renderer.domElement;
+    },
     get openingGift() { return uniforms.uGiftTime.value>=0; },
     openGift() {
       if (target.w && !albumOpen && uniforms.uGiftTime.value<0) uniforms.uGiftTime.value=0;
@@ -827,8 +977,9 @@ export function createParticles(container,motion) {
       albumOpen=open;
       morph(open ? "scatter" : container.closest(".page").dataset.mode);
     },
-    orient(x,y,scale=1) {
-      targetZoom=scale;
+    orient(x,y,scale) {
+      if (scale!==undefined) trace(x,y,true);
+      targetZoom=scale??1;
       palmTargetX=Math.max(-1,Math.min(1,x*1.4));
       palmTargetY=Math.max(-1,Math.min(1,y*1.4));
     },

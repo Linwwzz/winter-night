@@ -59,9 +59,10 @@ export function fingerContours({data,width:w,height:h},hand) {
   }
   // When two fingertips project close together, look for two distinct inner
   // edges and a band of background between them. An isolated crease is weak evidence.
-  const length=span(4,8);
+  const tip=span(5,17)<unit*.52 && span(4,8)>unit*.33 && span(4,12)<unit*.18 ? 12 : 8;
+  const length=span(4,tip);
   if (length>=step*6 && length<unit*.42) {
-    const x=hand[4].x*w,y=hand[4].y*h,u=hand[8].x*w,v=hand[8].y*h;
+    const x=hand[4].x*w,y=hand[4].y*h,u=hand[tip].x*w,v=hand[tip].y*h;
     const dx=(u-x)/length,dy=(v-y)/length;
     const a=edge(x,y,dx,dy,step,length*.45);
     const b=edge(u,v,-dx,-dy,step,length*.45);

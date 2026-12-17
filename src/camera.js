@@ -1,4 +1,4 @@
-import {classify, gestureLatch, handSupport, palmSize, pinchGap} from "./gestures.js";
+import {gestureTracker, handSupport, palmSize} from "./gestures.js";
 
 const instructions = {
   tree:"握拳 · 聚成树", scatter:"张开手掌 · 散开", gift:"伸出三指 · 礼盒", unbox:"单竖食指 · 开盒",
@@ -57,8 +57,8 @@ function drawHand(ctx,hand,ratio,edges) {
   ctx.stroke();
 }
 
-async function startHandWorker() {
-  const worker=new Worker(new URL("./assets/hand-worker.js?v=contours-9",document.baseURI));
+async function startHandWorker(onProgress) {
+  const worker=new Worker(new URL("./assets/hand-worker.js?v=stardust-12",document.baseURI));
   let pending;
   function finish(error,result) {
     pending?.(error,result);
@@ -76,7 +76,7 @@ async function startHandWorker() {
       catch (error) { finish(error); }
     });
   }
-  worker.onmessage=({data})=>finish(data.error && new Error(data.error),data);
+  worker.onmessage=({data})=>data.percent!==undefined ? onProgress(data.percent) : finish(data.error && new Error(data.error),data);
   worker.onerror=event=>finish(new Error(event.message || "Hand worker failed"));
   try { await send({type:"init"}); }
   catch (error) { worker.terminate(); throw error; }
@@ -96,7 +96,7 @@ async function startHandWorker() {
   };
 }
 
-export function bindCamera({button,feed,video,indicator,showStatus,onGesture,orient,canOpenGift}) {
+export function bindCamera({button,feed,video,indicator,showStatus,onGesture,orient,canOpenGift,onReady}) {
   let modelPromise, stream, frame, serial=0, active=false, processing=false;
   const label=button.querySelector("span");
   const overlay=feed.querySelector("#hand-points").getContext("2d");
@@ -105,6 +105,23 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
   const videoFrames=typeof video.requestVideoFrameCallback==="function";
   const schedule=callback=>videoFrames ? video.requestVideoFrameCallback(callback) : requestAnimationFrame(callback);
   let context;
+  const labels={tree:"握拳",scatter:"张开手掌",gift:"三指",unbox:"单竖食指",heart:"指尖比心",photo:"捏合",close:"剪刀手"};
+  const actions=Object.keys(labels);
+  const hints=document.querySelectorAll("#gestures > div");
+  let download=0, highlighted;
+  function progress(percent) {
+    download=percent;
+    if (!active || feed.hidden || button.getAttribute("aria-pressed")==="true") return;
+    indicator.textContent=percent===100 ? "正在启动识别" : percent ? `加载模型 · ${percent}%` : "模型加载中";
+    feed.style.setProperty("--progress",percent/100);
+  }
+  function highlight(action) {
+    const next=hints[actions.indexOf(action)];
+    if (highlighted===next) return;
+    highlighted?.removeAttribute("data-seen");
+    next?.setAttribute("data-seen","");
+    highlighted=next;
+  }
 
   // Use the displayed video orientation on phones, including when the screen rotates.
   function cameraFrame(view) {
@@ -132,6 +149,9 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
     stream=undefined;
     video.srcObject=null;
     drawHand(overlay);
+    highlight(null);
+    feed.removeAttribute("data-confirmed");
+    feed.style.removeProperty("--progress");
     orient(0,0);
     feed.hidden=true;
     delete document.querySelector(".page").dataset.camera;
@@ -141,11 +161,11 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
 
   async function createModel(useWorker) {
     if (useWorker && typeof Worker==="function" && typeof OffscreenCanvas==="function" && typeof createImageBitmap==="function") {
-      try { return await startHandWorker(); }
+      try { return await startHandWorker(progress); }
       catch { /* Use the main thread in browsers that cannot initialize MediaPipe in a worker. */ }
     }
-    const {createHandModel,detectHand}=await import("./assets/hand-model.mjs?v=contours-9");
-    const model=await createHandModel();
+    const {createHandModel,detectHand}=await import("./assets/hand-model.mjs?v=stardust-12");
+    const model=await createHandModel(progress);
     return {
       detect:(video,now)=>detectHand(model,video,now),
       close:()=>model.close()
@@ -200,10 +220,13 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
       video.srcObject=stream;
       await video.play();
       if (serial!==request) return;
-      indicator.textContent="模型加载中";
+      progress(download);
       showStatus("正在准备手势识别，首次使用需要下载模型。");
       let model=await useModel();
       if (serial!==request) return;
+      onReady();
+      indicator.textContent=instructions.missing;
+      feed.style.setProperty("--progress",0);
       document.querySelector(".page").dataset.camera="on";
       button.setAttribute("aria-pressed","true");
       label.textContent="关闭手势";
@@ -213,9 +236,14 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
         showStatus("摄像头已断开。");
       },{once:true});
 
-      let lastCheck=0, pose="missing", lastRatio=0, lastFrame=0;
+      let lastCheck=0, lastRatio=0, lastFrame=0;
       let reference=0, samples=0, lastHand=0, misses=0, view=1;
-      let accept=gestureLatch(onGesture);
+      let track,pending,amount;
+      function trackPose(action,value) {
+        if (!labels[action]) return;
+        pending=action;
+        amount=value;
+      }
       async function detect(now) {
         processing=true;
         try {
@@ -235,8 +263,7 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
           if (ratio!==lastRatio) {
             lastRatio=ratio;
             samples=0;
-            pose="missing";
-            accept=gestureLatch(onGesture);
+            track=gestureTracker(onGesture,trackPose);
           }
           // Retry a distant hand on a centre crop, still only one inference per frame.
           // Map every measured point back before measuring the palm or drawing the overlay.
@@ -259,10 +286,15 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
           }
           const support=hand && handSupport(hand,world,edges);
           if (hand || now-lastHand>110) drawHand(overlay,hand,ratio,edges);
-          const gap=hand ? pinchGap(support.points,ratio) : undefined;
-          const next=hand ? classify(hand,ratio,pose,canOpenGift(),gap,support) : "missing";
-          pose=accept(next,now,gap,support?.tipGap);
-          const hint=pose==="gift" && canOpenGift() ? "单竖食指打开礼盒" : instructions[pose];
+          pending=null;
+          const pose=track(support,ratio,now,canOpenGift());
+          const confirming=pending && pending!==pose;
+          const done=!!labels[pose] && !confirming;
+          const hint=confirming ? labels[pending]+" · 请保持" :
+            pose==="gift" && canOpenGift() ? "单竖食指打开礼盒" : instructions[pose];
+          highlight(confirming ? pending : done ? pose : null);
+          feed.toggleAttribute("data-confirmed",done);
+          feed.style.setProperty("--progress",confirming ? amount : Number(done));
           if (indicator.textContent!==hint) indicator.textContent=hint;
           if (hand) {
             const size=palmSize(hand,ratio);

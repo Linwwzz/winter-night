@@ -82,7 +82,7 @@ async function christmasMusic() {
       }
     }
   }
-  return {buffer:await mix.startRendering(),loopStart:overlap*bar};
+  return {buffer:await mix.startRendering(),loopStart:overlap*bar,bar};
 }
 
 export function bindMusic(button) {
@@ -91,6 +91,7 @@ export function bindMusic(button) {
     return;
   }
   let enabled=true, context, output, pauseTimer, started=false;
+  let origin,barLength;
   try { enabled=localStorage.getItem("winter-music")!=="off"; } catch {}
   function update() {
     const playing=enabled && context?.state==="running";
@@ -102,13 +103,15 @@ export function bindMusic(button) {
     button.querySelector("span").textContent=playing ? "关闭" : "开启";
     if (playing && !started) {
       started=true;
-      christmasMusic().then(({buffer,loopStart})=>{
+      christmasMusic().then(({buffer,loopStart,bar})=>{
         const song=context.createBufferSource();
         song.buffer=buffer;
         song.loop=true;
         song.loopStart=loopStart;
         song.connect(output);
-        song.start();
+        origin=context.currentTime;
+        barLength=bar;
+        song.start(origin);
       }).catch(()=>{button.hidden=true;context.close();});
     }
   }
@@ -147,4 +150,5 @@ export function bindMusic(button) {
     else play();
   });
   play();
+  return ()=>enabled && barLength && context.state==="running" ? (context.currentTime-origin)/barLength : null;
 }

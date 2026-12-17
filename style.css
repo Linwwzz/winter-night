@@ -51,14 +51,23 @@ h1 em { font-size:.96em; font-weight:400; letter-spacing:-.05em; color:#ffdfa9 }
   background:radial-gradient(ellipse at 58% 43%,#641332 0%,#300925 26%,#10061a 54%,#040611 85%) }
 .page[data-mode=heart]:not([data-album]) .scene::before { opacity:1 }
 .page[data-mode=gift]:not([data-album]) .scene::before { opacity:1; background:radial-gradient(ellipse at 56% 45%,#410616 4%,#260412 26%,#100713 57%,#02050e 85%) }
-.field { position:absolute; inset:0; display:grid; place-items:center; overflow:hidden }
+.field { position:absolute; inset:0; display:grid; place-items:center; overflow:hidden; touch-action:none }
 .field canvas { position:relative; display:block; width:100%; height:100% }
 .page[data-mode="scatter"] .field { touch-action:none; cursor:grab }
-.camera-feed { position:absolute; z-index:5; bottom:calc(var(--bar-bottom) + var(--guide-space) + 66px); right:3%; width:clamp(124px,19vw,300px); overflow:hidden; color:#f7edda; border:1px solid #d1b777; border-radius:10px; background:#081016ed; font-size:11px; text-align:center }
+.camera-feed { position:fixed; z-index:5; bottom:calc(var(--bar-bottom) + var(--guide-space) + 66px); right:3%; width:clamp(124px,19vw,300px); overflow:hidden; color:#f7edda; border:1px solid #d1b777; border-radius:10px; background:#081016ed; font-size:11px; text-align:center }
 .camera-feed video { display:block; width:100%; aspect-ratio:16/9; object-fit:contain; background:#030709; transform:scaleX(-1) }
+.page[data-album] .camera-feed { width:min(13vw,245px); right:2% }
 .camera-view { position:relative }
 #hand-points { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transform:scaleX(-1); pointer-events:none }
-.camera-feed span { display:block; padding:6px 3px }
+.recognition { padding:6px 8px 7px; flex:1; min-width:0 }
+.camera-feed span { display:block; line-height:1.45; font-size:clamp(10px,2.65vw,12px) }
+.meter { height:3px; background:#8cb9b933; overflow:hidden; border-radius:4px; margin-top:5px }
+.meter i { display:block; height:100%; transform-origin:left; background:linear-gradient(90deg,#c9913c,#ffe7a6);
+  transform:scaleX(var(--progress,0)); transition:transform 80ms linear }
+.camera-feed[data-confirmed] .meter i { background:#72ffd0 }
+.camera-feed[data-confirmed] .recognition { color:#b6ffe9 }
+.gestures div[data-seen] { color:#9cffe2; text-shadow:0 0 10px #50ffba99 }
+.gestures div[data-seen] svg,.gestures div[data-seen] dd { color:inherit }
 .heart-photos { position:absolute; inset:0; pointer-events:none; transition:filter .7s }
 .heart-photos button { position:absolute; top:50%; left:50%; padding:0; width:var(--card-width); aspect-ratio:1; border:1.5px solid #ffedb0; border-radius:50%; background:#261907; box-shadow:0 0 3px #fff1b4,0 0 15px #ffc6588c,0 0 32px #ffba4838; pointer-events:auto; will-change:transform }
 .heart-photos img,.heart-photos button::after { display:block; width:100%; height:100%; object-fit:cover; border-radius:50% }
@@ -77,14 +86,17 @@ h1 em { font-size:.96em; font-weight:400; letter-spacing:-.05em; color:#ffdfa9 }
   position:absolute; z-index:4; top:min(46%,calc(var(--head) + var(--room)*.5)); left:50%; translate:-50% -50%;
   color:#ffebc7; text-align:center;
 }
-.album figure { position:relative; margin:0; padding:clamp(9px,1.6vh,20px); border:2px ridge #ffe09a; background:#efd297; box-shadow:inset 0 0 0 2px #8d672c,inset 0 0 0 4px #fce4ad,inset 0 0 0 5px #584222,0 5px 35px #000a,0 0 22px #ffd06240 }
-.album figure::before,.album figure::after { content:""; width:clamp(21px,3vw,44px); aspect-ratio:1; position:absolute; left:0; top:0; translate:-38% -38%; background:radial-gradient(circle at 51% 52%,#ffe291 6%,#ae710a 10%,transparent 13%),radial-gradient(ellipse 46% 27% at 25% 52%,#d61f39,#71000e 56%,transparent 61%),radial-gradient(ellipse 46% 27% at 78% 52%,#e6263a,#740811 56%,transparent 61%); transform:rotate(-31deg) }
+.album figure { position:relative; margin:0; padding:clamp(9px,1.6vh,20px); border:2px solid;
+  border-color:#fff0bc #b77b2b #a86b23 #ffe397; background:#f2cc83;
+  box-shadow:inset 0 0 0 1px #865926,inset 0 0 0 3px #fff3c4,inset 0 0 0 4px #9d6c2c,0 3px 0 #956f35,0 8px 38px #000b,0 0 26px #ffd06240 }
+.album figure::before,.album figure::after { content:""; width:clamp(24px,3vw,44px); aspect-ratio:1; position:absolute; left:0; top:0; translate:-38% -38%; transform:rotate(-31deg);
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23830920' d='m19 19-9 12 6-1 2 4 3-13 2 13 2-4 6 1-9-12Z'/%3E%3Cpath fill='%23c51633' d='M20 18Q2 3 2 17T20 21Q38 31 38 17T20 18Z'/%3E%3Cpath fill='%23ff6373' d='M5 14Q8 7 17 17Q9 12 5 14M35 14Q32 7 23 17Q31 12 35 14'/%3E%3Ccircle cx='20' cy='19' r='4' fill='%23ffdc78'/%3E%3C/svg%3E") center/contain no-repeat }
 .album figure::after { left:100%; translate:-65% -38%; transform:rotate(31deg) }
 .album img { display:block; width:auto; height:auto; max-width:min(65vw,940px); max-height:min(var(--limit),calc(var(--room) - clamp(22px,3.2vh + 4px,44px))); box-shadow:0 0 0 2px #a98249,0 0 0 4px #fff3d7; background:#071112 }
 .album[data-flight] { transform:translate3d(var(--flight-x),var(--flight-y),0) scale(var(--zoom)); will-change:transform }
 .album[data-flight]::after {
   content:""; position:absolute; inset:0; border-radius:50%; opacity:var(--orb-light); pointer-events:none;
-  box-shadow:inset 0 0 20px #fffccc85,0 0 28px #ffcb7a99;
+  box-shadow:0 0 28px #ffcb7a99;
 }
 .album[data-flight] figure {
   width:var(--flight-w); height:var(--flight-h); border-radius:var(--round);
@@ -96,8 +108,10 @@ h1 em { font-size:.96em; font-weight:400; letter-spacing:-.05em; color:#ffdfa9 }
 }
 .album:not([data-flight]) figure,.album:not([data-flight]) img { transition:box-shadow .14s ease-out }
 .album[data-flight] button,.album[data-flight] figcaption,.album[data-flight] figure::before,.album[data-flight] figure::after { opacity:var(--details) }
-.album figcaption { display:flex; align-items:center; gap:10px; white-space:nowrap; font-size:13px; position:absolute; left:50%; transform:translateX(-50%); top:calc(100% + 9px); text-shadow:0 1px 5px #000 }
+.album figcaption { display:flex; align-items:center; gap:10px; white-space:nowrap; font-size:13px; position:absolute; left:50%; transform:translateX(-50%); top:calc(100% + 9px); text-shadow:0 1px 5px #000,0 0 10px #000; padding:0 15px }
 #photo-count { font:12px system-ui,sans-serif; color:#ead9b7 }
+#photo { touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-drag:none; cursor:grab }
+#photo:active { cursor:grabbing }
 .upload { color:#f4dfaf; min-height:40px; border:0; padding:0 4px; font-size:12px; background:transparent; text-decoration:underline; text-underline-offset:4px }
 .upload::before { content:""; display:inline-block; width:1px; height:1em; margin-right:14px; background:#e8cc955e; vertical-align:-.12em }
 .upload:hover { color:white; background:transparent }
@@ -109,13 +123,14 @@ h1 em { font-size:.96em; font-weight:400; letter-spacing:-.05em; color:#ffdfa9 }
 .control-main,.segments { display:flex; align-items:center; justify-content:center }
 .control-main { width:max-content; margin:auto; gap:3px; padding:5px; border:1px solid #f1d29454; border-radius:19px; background:linear-gradient(150deg,#132629f5,#081318f5); box-shadow:0 8px 38px #0007,inset 0 1px #fff1; pointer-events:auto }
 .segments { gap:2px; padding-right:7px; margin-right:4px; border-right:1px solid #eacd943d }
-.page:not([data-mode=gift]) .unbox-label,.page[data-album] .unbox-label,
-.page[data-mode=gift]:not([data-album]) .gift-label { display:none }
+.page:not([data-mode=gift]) .unbox-label,.page[data-album=open] .unbox-label,
+.page[data-mode=gift]:not([data-album=open]) .gift-label { display:none }
 .control-main button { border:0; border-radius:13px; min-height:44px; background:transparent; color:#e1e8e4; padding-inline:16px }
 .control-main button svg { color:#f1d39b }
 .control-main button:hover,.control-main>.outline[aria-expanded="true"] { color:#fff1c7; background:#f7e1a219 }
-.page:not([data-album]) .segments button[aria-pressed="true"],#next-photo[aria-expanded="true"] { color:#251d0c; background:linear-gradient(135deg,#ffebbd,#edc377); box-shadow:inset 0 1px #fff8,0 2px 12px #f8ba4726 }
-.page:not([data-album]) .segments button[aria-pressed="true"] svg,#next-photo[aria-expanded="true"] svg { color:inherit }
+.segments button,#next-photo { transition:background-color .2s }
+.page:not([data-album=open]) .segments button[aria-pressed="true"],#next-photo[aria-expanded="true"] { color:#251d0c; background:linear-gradient(135deg,#ffebbd,#edc377); box-shadow:inset 0 1px #fff8,0 2px 12px #f8ba4726 }
+.page:not([data-album=open]) .segments button[aria-pressed="true"] svg,#next-photo[aria-expanded="true"] svg { color:inherit }
 .control-main .choose,#music[aria-pressed="true"] { color:#ffdf9e }
 #music { gap:0 }
 #music svg { margin-right:9px }
@@ -131,13 +146,13 @@ h1 em { font-size:.96em; font-weight:400; letter-spacing:-.05em; color:#ffdfa9 }
 .gestures dd::before { content:"→"; margin-right:7px; color:#d6b779 }
 #status { position:absolute; left:50%; translate:-50% 0; top:calc(100% + 6px); width:95%; color:#d2e7eb; font-size:12px; line-height:1.5; margin:0 }
 .fallback { text-align:center; color:var(--muted); padding:1em }
-#editor { color:var(--ink); width:min(670px,94vw); max-height:92svh; padding:clamp(16px,3vw,30px); border-radius:15px; border:1px solid #edd39e5e; background:linear-gradient(130deg,#11231f,#07100f); box-shadow:0 20px 120px #0009 }
+dialog { color:var(--ink); width:min(670px,94vw); max-height:92svh; padding:clamp(16px,3vw,30px); border-radius:15px; border:1px solid #edd39e5e; background:linear-gradient(130deg,#11231f,#07100f); box-shadow:0 20px 120px #0009 }
 #editor[open] { display:flex; flex-direction:column }
-#editor::backdrop { background:#010403bd }
-#editor header,#editor footer,.album-actions { display:flex; align-items:center; justify-content:space-between; gap:14px }
-#editor h2 { font:500 23px "Songti SC","SimSun",serif; margin:0; letter-spacing:.08em }
-#editor p,#edit-info { color:#c5cec7; font-size:13px; line-height:1.7 }
-#editor p { margin:6px 0 18px }
+dialog::backdrop { background:#010403bd }
+dialog header,dialog footer,.album-actions { display:flex; align-items:center; justify-content:space-between; gap:14px }
+dialog h2 { font:500 23px "Songti SC","SimSun",serif; margin:0; letter-spacing:.08em }
+dialog p,#edit-info { color:#c5cec7; font-size:13px; line-height:1.7 }
+dialog p { margin:6px 0 18px }
 #edit-info { text-align:right }
 #editor button:disabled { opacity:.32; cursor:default }
 #photo-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:max-content; align-content:start; min-height:0; list-style:none; margin:17px 0; padding:0; gap:13px; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
@@ -146,8 +161,38 @@ h1 em { font-size:.96em; font-weight:400; letter-spacing:-.05em; color:#ffdfa9 }
 #photo-list button { width:33.33%; font-size:20px; min-height:39px; border:0; background:none; color:#e3decf }
 #photo-list button:hover:not(:disabled) { background:#fff1 }
 #photo-list button:last-child { color:#ffaf9d }
-#reset-images { border:0; color:#ddcfb5; background:none; font-size:14px }
-#save-images { background:#f4da9c; color:#16160c; padding-inline:25px }
+#reset-images,#save-scene { border:0; color:#ddcfb5; background:none; font-size:14px }
+#save-images,#preview-card { background:#f4da9c; color:#16160c; padding-inline:25px }
+#stationery { width:min(475px,94vw) }
+#stationery header { color:#ffe1ae }
+#stationery .icon-button { padding:0; width:42px }
+#stationery label { display:block; font-size:13px; letter-spacing:.1em; color:#e6d5b3; margin:18px 0 }
+#stationery input { display:block; margin-top:8px; width:100%; font:inherit; font-size:16px; color:#fff7e9; border:1px solid var(--line); border-radius:8px; background:#03090973; padding:12px }
+#stationery input:focus { outline:1px solid #ecce95 }
+#stationery input::placeholder { color:#9ca8a4 }
+#stationery footer { justify-content:flex-end; gap:8px }
+#save-scene { margin-right:auto; min-height:42px }
+#wish { max-width:23vw; font:500 clamp(14px,1.3vw,23px)/1.7 "Songti SC","SimSun",serif; letter-spacing:.075em; margin:1.35em 0 0 4px; color:#fff4df; overflow-wrap:anywhere; text-shadow:0 0 6px #000,0 0 15px #000; text-wrap:balance }
+#recipient { display:block; color:#ffda94; margin-bottom:.28em }
+.intro:has(#wish:not([hidden])) .tagline { display:none }
+.page[data-mode=gift] #wish { animation:reveal-wish .65s .96s backwards }
+@keyframes reveal-wish { from { opacity:0; transform:translateY(8px) } }
+@media (max-width:455px) {
+  #stationery footer button { font-size:13px; padding:0 9px }
+  #stationery h2 { font-size:20px }
+  #stationery #save-scene { padding:0 }
+}
+@media (max-aspect-ratio:11/10) {
+  #wish { margin:.5em auto; width:86%; max-width:440px; font-size:clamp(13px,3.6vw,18px); line-height:1.45 }
+  #recipient { display:inline; margin:0 }
+  #recipient:not(:empty)::after { content:" · " }
+}
+@media (max-height:690px) and (max-aspect-ratio:11/10) {
+  .intro:has(#wish:not([hidden])) h1 { display:none }
+}
+@media (max-height:530px) {
+  #wish { font-size:12px; line-height:1.45; margin-top:.5em }
+}
 @media (max-width:1200px) {
   .gestures { display:grid; grid-template-columns:repeat(6,1fr); width:min(96%,865px); gap:4px; padding:7px 8px }
   .gestures div { display:grid; grid-template-columns:26px auto; gap:0 6px; text-align:left; justify-content:center }
@@ -183,17 +228,15 @@ h1 em { font-size:.96em; font-weight:400; letter-spacing:-.05em; color:#ffdfa9 }
   .control-main .long-label,#gesture-toggle::after { display:none }
   #music svg { margin:0 0 3px }
   .control-main svg { width:18px; height:18px }
-  .camera-feed { right:max(8px,env(safe-area-inset-right)); width:clamp(112px,32vw,145px) }
-  .camera-feed video { aspect-ratio:auto 4/3; max-height:18svh }
   #status { font-size:11px; top:calc(100% + 3px) }
   #edit-info { font-size:12px }
 }
-@media (min-width:590px) and (max-width:690px) {
+@media (min-width:590px) and (max-width:690px), (min-width:540px) and (max-width:589px) and (max-height:530px) {
   .gestures { font-size:11px; gap:0; padding-inline:2px }
   .gestures div { grid-template-columns:21px auto; gap:0 3px }
   .gestures svg { width:21px; height:21px }
 }
-@media (max-width:589px) {
+@media (max-width:539px), (max-width:589px) and (min-height:531px) {
   .gestures { grid-template-columns:repeat(3,1fr); max-width:430px; padding:8px 2px; gap:7px 0 }
   .gestures div { justify-content:start; padding-left:clamp(3px,2vw,10px); grid-template-columns:23px auto; gap:0 5px }
   .gestures svg { width:23px; height:23px }
@@ -212,9 +255,8 @@ h1 em { font-size:.96em; font-weight:400; letter-spacing:-.05em; color:#ffdfa9 }
   .page { --base:max(7px,env(safe-area-inset-bottom)) }
   .top { top:max(7px,env(safe-area-inset-top)) }
   .tagline,.date { display:none }
-  .album { --head:max(env(safe-area-inset-top),18px); --limit:49svh }
-  .camera-feed { width:112px }
-  .camera-feed video { max-height:23svh }
+  .album { --head:max(calc(env(safe-area-inset-top) + 48px),58px); --limit:49svh;
+    --room:calc(100dvh - var(--head) - var(--bar-bottom) - var(--guide-space) - 96px) }
   .album figcaption { top:calc(100% + 1px) }
   .close-photo { top:9px; right:9px }
   #editor { padding:9px 16px; max-height:96svh }
@@ -223,6 +265,40 @@ h1 em { font-size:.96em; font-weight:400; letter-spacing:-.05em; color:#ffdfa9 }
   #editor .outline,#cancel-edit { min-height:35px }
   #photo-list { margin:8px 0; gap:8px }
   #photo-list img { max-height:30svh }
+}
+.top,.controls,.camera-feed { transition:opacity .32s,visibility .32s }
+#immersion-tip { opacity:0; position:absolute; margin:0; bottom:max(6%,env(safe-area-inset-bottom)); left:50%; translate:-50%;
+  pointer-events:none; white-space:nowrap; font-size:13px; letter-spacing:.12em; color:#ffe6b4; text-shadow:0 1px 5px #000 }
+.page[data-immersive] { --guide-space:0px!important; --bar-bottom:0px!important }
+.page[data-immersive] :is(.top,.controls,.intro,.camera-feed) { opacity:0; visibility:hidden }
+.page[data-immersive] #immersion-tip { animation:tip 3s both }
+.page[data-immersive][data-camera]::after { content:"手势已开启"; position:absolute; pointer-events:none; top:max(14px,env(safe-area-inset-top)); right:var(--gutter); color:#acffde; text-shadow:0 0 5px #002719; font-size:11px }
+.page[data-immersive] .album { --head:5svh; --limit:78svh }
+.page[data-immersive] .album img { max-width:86vw }
+@keyframes tip { 12%,70% { opacity:1 } 100% { opacity:0 } }
+@media (max-width:980px),(max-aspect-ratio:11/10) {
+  /* Reserve the wordmark's space for the preview. Leave the scene and photo corners clear. */
+  .wordmark:has(+ .camera-feed:not([hidden])) { display:none }
+  .page:not([data-immersive]):has(.camera-feed:not([hidden])) .album { --head:max(11.3svh,calc(env(safe-area-inset-top) + 70px)) }
+  .page .top .camera-feed { position:static; width:auto; min-width:0; flex:1; max-width:226px;
+    display:flex; align-items:center; height:clamp(44px,7svh,56px); margin-right:auto }
+  .camera-view { height:100%; width:clamp(48px,8svh,76px) }
+  .camera-feed video { height:100% }
+  .recognition { padding:2px 5px }
+  #camera-indicator { font-size:clamp(10px,2.65vw,12px); line-height:1.2; text-wrap:balance }
+  .meter { margin-top:3px }
+}
+@media (max-width:660px),(max-height:530px) {
+  .top { gap:6px }
+  #letter,#immerse { width:38px; padding:0 }
+  #letter span,#immerse span { display:none }
+  #letter svg,#immerse svg { width:18px; height:18px }
+}
+@media (max-width:360px) {
+  #camera { padding:0 8px; gap:4px }
+  .wordmark { font-size:14px; letter-spacing:.07em }
+  .camera-view { width:44px }
+  .recognition { padding-inline:3px }
 }
 @media (prefers-reduced-motion:reduce) and (pointer:coarse) and (hover:none) {
   *,*::before,*::after { transition-duration:0s!important; transition-delay:0s!important; animation-duration:0s!important }
