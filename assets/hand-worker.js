@@ -1,23 +1,11 @@
-let model;
+let model, detect;
 
 self.addEventListener("message",async ({data})=>{
   if (data.type==="init") {
     try {
-      // Start the model download without blocking WASM initialization on response headers.
-      const modelAssetBuffer=new ReadableStream({
-        async start(controller) {
-          const response=await fetch("./hand_landmarker.task",{cache:"force-cache"});
-          if (!response.ok) throw new Error("Cannot load hand model");
-          controller.enqueue(new Uint8Array(await response.arrayBuffer()));
-          controller.close();
-        }
-      }).getReader();
-      const vision=await import("./vision.mjs");
-      const wasm=await vision.FilesetResolver.forVisionTasks("./wasm");
-      model=await vision.HandLandmarker.createFromOptions(wasm,{
-        baseOptions:{modelAssetBuffer,delegate:"CPU"},
-        runningMode:"VIDEO",numHands:1,minHandDetectionConfidence:.45,minTrackingConfidence:.45
-      });
+      const {createHandModel,detectHand}=await import("./hand-model.mjs?v=contours-9");
+      model=await createHandModel();
+      detect=detectHand;
       self.postMessage({ready:true});
     } catch (error) {
       self.postMessage({error:String(error)});
@@ -26,7 +14,7 @@ self.addEventListener("message",async ({data})=>{
   }
   const {image,now}=data;
   try {
-    self.postMessage({hand:model.detectForVideo(image,now).landmarks[0]});
+    self.postMessage(detect(model,image,now));
   } catch (error) {
     self.postMessage({error:String(error)});
   } finally {

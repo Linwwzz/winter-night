@@ -252,7 +252,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
   }
   return (time,width,height,resolution)=>{
     cursor=0;
-    const wide=width>760, duration=wide ? 16 : 13;
+    const wide=width/height>1.1, duration=wide ? 16 : 13;
     const clock=time+duration*.16, t=clock%duration;
     const s=Math.min(1.06,Math.max(.47,width/1530),height/620);
     const speed=(width+490*s)/duration;

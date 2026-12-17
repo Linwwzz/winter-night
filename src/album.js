@@ -41,7 +41,8 @@ export function bindEditor({samples,open,apply}) {
   const dialog=$("editor"), list=$("photo-list"), info=$("edit-info");
   const add=$("add-images"), reset=$("reset-images"), save=$("save-images");
   const input=$("upload");
-  let files=[], draft=[], busy=false, previews=[];
+  let files=[], draft=[], busy=false;
+  const previews=new Map();
   const ready=albumStore().then(items=>{
     if (items?.length) {
       files=items;
@@ -51,19 +52,24 @@ export function bindEditor({samples,open,apply}) {
 
   function clearPreviews() {
     previews.forEach(url=>URL.revokeObjectURL(url));
-    previews=[];
+    previews.clear();
     list.replaceChildren();
   }
   function render(message="") {
-    clearPreviews();
+    list.replaceChildren();
     const custom=draft.length>0;
     reset.disabled=busy || !custom;
     save.disabled=add.disabled=busy;
     info.textContent=message || (custom ? `共 ${draft.length} 张` : "添加照片后将替换示例");
-    const sources=custom ? (previews=draft.map(file=>URL.createObjectURL(file))) : samples.map(item=>item.src);
+    const sources=custom ? draft.map(file=>{
+      if (!previews.has(file)) previews.set(file,URL.createObjectURL(file));
+      return previews.get(file);
+    }) : samples.map(item=>item.src);
     sources.forEach((src,i)=>{
       const item=document.createElement("li");
       const image=new Image();
+      image.loading="lazy";
+      image.decoding="async";
       image.src=src;
       image.alt=`第 ${i+1} 张`;
       item.append(image);

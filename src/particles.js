@@ -608,8 +608,15 @@ export function createParticles(container,motion) {
   let targetZoom=1, palmZoom=1, zoom=1, basePixel=1;
   let pixelsPerUnit=1, width=0, height=0, resolution=1, maxResolution=1;
   let frameCount=0, frameTime=0, smoothWindows=0;
-  const desktop=matchMedia("(min-width:761px)");
+  let wide=false;
   const heartPhotos=container.parentNode.querySelector(".heart-photos");
+  const page=container.closest(".page");
+  let guideSpace=0, guideFit=0;
+  new ResizeObserver(([entry])=>{
+    const h=entry.target.offsetHeight;
+    guideSpace=h ? h+9 : 0;
+    page.style.setProperty("--guide-space",guideSpace+"px");
+  }).observe(page.querySelector("#gestures"));
   const projection=new Vector3();
   let thumbnails=[];
   let transitionStart=0, transitionDuration=0;
@@ -619,18 +626,13 @@ export function createParticles(container,motion) {
     const {x:tree,y:sky,z:love,w:ring}=weights;
     const hanging=.38*scale.x*pixelsPerUnit*group.scale.x/Math.max(25,pixelsPerUnit*scale.z*.405);
     // Keep photos in the same perspective and motion as the light particles.
-    thumbnails.forEach((img,i)=>{
-      const offset=i/n, a=offset*circle;
+    const drift=.14*Math.sin(time*.82);
+    thumbnails.forEach(({img,hx,hy,spread,angleOffset},i)=>{
       const tip=photoTips[i], angle=tip.angle+turn, r=tip.radius;
       const wave=Math.sin(time*1.3+i*4);
-      // Space larger albums out on both sides of the heart's two cusps.
-      const halfCount=Math.floor(n/2);
-      const arc=i<halfCount ? Math.PI*i/halfCount : Math.PI*(1+(i-halfCount)/(n-halfCount));
-      const [hx,hy]=heart(n>8 ? arc+.23*Math.sin(2*arc) : a);
-      const spread=.30+.57*Math.sqrt(offset);
       const phase=i*2.4+spin*.63+palmX*.68;
       const xa=Math.cos(phase)*spread, ya=Math.sin(phase)*spread;
-      const ringAngle=a+Math.PI/n+.14*Math.sin(time*.82);
+      const ringAngle=angleOffset+drift;
       const clearance=Math.max(0,Math.sin(ringAngle))**4;
       const depth=Math.sin(i*2.4+spin+palmX*.81)*3.65;
       projection.set(
@@ -662,14 +664,16 @@ export function createParticles(container,motion) {
     geometry.setDrawRange(0,modelCount+snowGroups*snowStride);
     uniforms.uSnowPixel.value.set(2/w,2/h);
     pixelsPerUnit=h/(2*half);
-    const room=w/pixelsPerUnit*(desktop.matches ? .272 : .46);
+    wide=w/h>1.1;
+    const room=w/pixelsPerUnit*(wide ? .272 : .46);
     camera.aspect=w/h;
     camera.updateProjectionMatrix();
-    scale.set(Math.min(room/2.26,desktop.matches ? .879 : .653),1,Math.min(room/3.13,desktop.matches ? .88 : .72));
-    // Leave room for the title on desktop and the gesture guide on phones.
-    const wide=desktop.matches;
+    const treeLimit=wide ? (h<=530 ? .81 : .879) : .653;
+    scale.set(Math.min(room/2.26,treeLimit),1,Math.min(room/3.13,wide ? .88 : .72));
+    // Keep space for the title and controls even on short screens.
+    const reserved=wide ? Math.min(126,h*.30) : Math.min(290,h*.42);
     heartScale.x=Math.min(wide ? 1.20 : .82,w*(wide ? .098 : .148)/pixelsPerUnit);
-    heartScale.y=Math.min(heartScale.x*(wide ? 1.2 : 1.32),wide ? 1.04 : .81,(h-(wide ? 126 : 315))/(5.94*pixelsPerUnit));
+    heartScale.y=Math.min(heartScale.x*(wide ? 1.2 : 1.32),wide ? 1.04 : .81,(h-reserved)/(5.94*pixelsPerUnit));
     uniforms.uStretch.value=w/h;
     const previousLimit=maxResolution;
     maxResolution=Math.min(Math.max(1.35,devicePixelRatio),2.5,Math.sqrt(3750000/(w*h)));
@@ -678,13 +682,31 @@ export function createParticles(container,motion) {
       frameCount=frameTime=smoothWindows=0;
       resizeBuffer();
     }
-    thumbnails=[...heartPhotos.querySelectorAll("button")];
+    // The photo layout only changes with the album, not on every frame.
+    const buttons=[...heartPhotos.querySelectorAll("button")];
+    const n=buttons.length, halfCount=Math.floor(n/2);
+    thumbnails=buttons.map((img,i)=>{
+      const offset=i/n, a=offset*circle;
+      const arc=i<halfCount ? Math.PI*i/halfCount : Math.PI*(1+(i-halfCount)/(n-halfCount));
+      const [hx,hy]=heart(n>8 ? arc+.23*Math.sin(2*arc) : a);
+      return {img,hx,hy,spread:.30+.57*Math.sqrt(offset),angleOffset:a+Math.PI/n};
+    });
     heartPhotos.style.setProperty("--card-width",Math.max(25,pixelsPerUnit*scale.z*.405)+"px");
     placeThumbnails(uniforms.uTime.value);
   }
   new ResizeObserver(resize).observe(container);
   resize();
-  renderer.setAnimationLoop(now=>{
+  // Compile the shaders before the opening sweep, so it does not freeze mid-flight.
+  function start() {
+    heartPhotos.hidden=false;
+    renderer.setAnimationLoop(renderFrame);
+  }
+  if (renderer.extensions.has("KHR_parallel_shader_compile")) {
+    heartPhotos.hidden=true;
+    renderer.compileAsync(scene,camera).then(start,start);
+  } else start();
+  function renderFrame(now) {
+    if (document.hidden) return;
     const interval=1000/60;
     if (now+.8<nextFrame) return;
     if (now-nextFrame>interval) nextFrame=now;
@@ -747,27 +769,29 @@ export function createParticles(container,motion) {
       -.11*palmY+ring*(.28+.08*Math.cos(time*.87))+love*.16*Math.cos(time*.84)+weights.x*.115*Math.sin(time*.68),
       .34*palmX+ring*(.50+.36*Math.sin(time*.68+.65))*(1-.63*open)-love*.59*Math.sin(time*.91),
       ring*.045*Math.sin(time*.7)+love*.042*Math.sin(time*.69));
-    const wide=desktop.matches;
-    const ringFit=wide ? 1 : Math.min(1,(height-310)/(6.08*pixelsPerUnit*scale.z));
-    const fit=(1-.10*Math.max(Math.abs(palmX),Math.abs(palmY)))*(1-ring*(1-ringFit));
+    const ringFit=wide ? 1 : Math.min(1,(height-Math.min(310,height*.42))/(6.08*pixelsPerUnit*scale.z));
+    // Ease the whole model above the open guide, leaving the snowfall full screen.
+    const covered=guideSpace ? Math.min(.28,Math.max(0,(guideSpace+85)/height-.15)) : 0;
+    guideFit+=(covered*(1-weights.y)-guideFit)*(motion.matches ? 1 : 1-Math.exp(-elapsed*12));
+    const fit=(1-.10*Math.max(Math.abs(palmX),Math.abs(palmY)))*(1-ring*(1-ringFit))*(1-guideFit);
     palmZoom+=(targetZoom-palmZoom)*(1-Math.exp(-elapsed*5.8));
     // Keep more headroom for the heart at the peak of a beat.
     zoom=palmZoom-Math.max(0,palmZoom-1)*(.52*love+.28*ring+.22*weights.y);
     const modelZoom=zoom*(1-open*(wide ? .27 : .18));
     group.scale.setScalar(fit*modelZoom);
     uniforms.uPixel.value=basePixel*modelZoom;
-    const center=wide ? Math.max(0,Math.min(.09,(1.71-width/height)*.13))*width*(1-weights.y) : 0;
+    const center=wide ? Math.max(.065,Math.min(.09,(1.85-width/height)*.13))*width*(1-weights.y) : 0;
     const heartCenter=wide ? Math.max(center,width*.075) : 0;
     const shift=center+(heartCenter-center)*(weights.z+.76*ring);
-    const lift=wide ? .05+Math.max(.018,56/height-.05)*(weights.z+ring) : -.039*(1-weights.z-ring);
-    camera.setViewOffset(width,height,-shift,height*lift,width,height);
+    const lift=wide ? .05+Math.max(.018,Math.min(.06,56/height-.05))*(weights.z+ring) : -.039*(1-weights.z-ring);
+    camera.setViewOffset(width,height,-shift,height*(lift+guideFit*.39),width,height);
     const followX=wide ? Math.min(1.1,width/pixelsPerUnit*.10) : width/pixelsPerUnit*.065;
     group.position.set(palmX*followX,palmY*.40-open*scale.z*.86,0);
     placeThumbnails(time);
     animateParcels(time,turn,weights,scale,uniforms.uBloom.value,thumbnails.length);
     drawSleigh(time,width,height,resolution);
     renderer.render(scene,camera);
-  });
+  }
 
   function morph(name) {
     const next=new Vector4(Number(name==="tree"),Number(name==="scatter"),Number(name==="heart"),Number(name==="gift"));

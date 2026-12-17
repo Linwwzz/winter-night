@@ -2,13 +2,13 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#04090c">
 <meta name="description" content="用手势把一棵粒子圣诞树散开、聚成爱心，或翻看冬日照片。">
 <title>冬夜来信 · 粒子圣诞树</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=soft-carol">
-<script defer src="./app.js?v=smooth-snow-7"></script>
+<link rel="stylesheet" href="./style.css?v=winter-8">
+<script defer src="./app.js?v=gestures-10"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -50,7 +50,13 @@
 </svg>
 <div class="page" data-mode="tree">
   <header class="top">
-    <div class="wordmark"><span class="spark" aria-hidden="true">✦</span> 冬夜来信</div>
+    <div class="wordmark">
+      <svg class="spark" viewBox="-16 -16 32 32" aria-hidden="true">
+        <path id="crystal-axis" d="M0-14V14M-4-11l4 4 4-4M-4 11l4-4 4 4"/>
+        <use href="#crystal-axis" transform="rotate(60)"/><use href="#crystal-axis" transform="rotate(120)"/>
+        <path d="M0-5 4.33-2.5v5L0 5l-4.33-2.5v-5Z" fill="currentColor"/>
+      </svg>冬夜来信
+    </div>
 
     <button id="camera" class="outline" aria-pressed="false"><svg aria-hidden="true"><use href="#camera-icon"/></svg><span>开启手势</span></button>
     <button id="fullscreen" class="outline" title="全屏显示"><svg aria-hidden="true"><use href="#expand-icon"/></svg><span>全屏显示</span></button>
@@ -76,9 +82,11 @@
       <figure id="photo-card">
         <button id="close-photo" class="icon-button close-photo" aria-label="关闭照片"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
         <img id="photo" alt="">
-        <figcaption><span id="photo-title"></span><span id="photo-count"></span></figcaption>
+        <figcaption>
+          <span id="photo-title"></span><span id="photo-count"></span>
+          <button class="upload" aria-haspopup="dialog">编辑相册</button>
+        </figcaption>
       </figure>
-      <button class="upload" aria-haspopup="dialog">编辑相册</button>
     </section>
   </main>
   <footer class="controls">

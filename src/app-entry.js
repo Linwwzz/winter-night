@@ -185,6 +185,7 @@ function showNextPhoto(index=(photoIndex+1)%photos.length) {
   photoIndex=index;
   const item=photos[index];
   page.dataset.album="";
+  orbs.inert=true;
   particles?.album(true);
   nextButton.setAttribute("aria-expanded","true");
   $("photo-count").textContent=`${index+1} / ${photos.length}`;
@@ -219,6 +220,7 @@ function closeAlbum(restoreFocus=false) {
   if (album.hidden || flight?.open===false) return;
   const angle=stopTurn();
   delete page.dataset.album;
+  orbs.inert=false;
   particles?.album(false);
   nextButton.setAttribute("aria-expanded","false");
   if (restoreFocus) nextButton.focus();
@@ -300,6 +302,15 @@ function stopDemo() {
   delete page.dataset.demo;
 }
 
+document.addEventListener("visibilitychange",()=>{
+  if (!page.hasAttribute("data-demo")) return;
+  if (document.hidden) clearTimeout(demoTimer);
+  else queueDemo();
+});
+field.addEventListener("pointerdown",()=>{
+  if (page.dataset.mode==="scatter") stopDemo();
+});
+
 if (particles && location.hash==="#heart-demo") {
   chooseMode("heart");
 } else if (particles) {
@@ -308,5 +319,5 @@ if (particles && location.hash==="#heart-demo") {
     chooseMode("gift");
     demoStep=4;
   }
-  queueDemo();
+  if (!document.hidden) queueDemo();
 }

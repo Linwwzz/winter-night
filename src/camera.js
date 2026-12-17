@@ -1,4 +1,4 @@
-import {classify, gestureLatch, palmSize, pinchGap} from "./gestures.js";
+import {classify, gestureLatch, handSupport, palmSize, pinchGap} from "./gestures.js";
 
 const instructions = {
   tree:"握拳 · 聚成树", scatter:"张开手掌 · 散开", gift:"伸出三指 · 礼盒", unbox:"单竖食指 · 开盒",
@@ -8,7 +8,7 @@ const instructions = {
 
 const fingers=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[17,0]];
 
-function drawHand(ctx,hand,ratio) {
+function drawHand(ctx,hand,ratio,edges) {
   const canvas=ctx.canvas;
   ctx.clearRect(0,0,canvas.width,canvas.height);
   if (!hand) return;
@@ -31,8 +31,19 @@ function drawHand(ctx,hand,ratio) {
   ctx.lineWidth=11;
   ctx.strokeStyle="#001421a8";
   ctx.stroke();
-  ctx.lineWidth=7;
+  ctx.lineWidth=5;
   ctx.strokeStyle="#54ffe9";
+  ctx.stroke();
+  ctx.lineWidth=2;
+  ctx.fillStyle="#aafaff";
+  ctx.strokeStyle="#004c53";
+  ctx.beginPath();
+  edges?.forEach(point=>{
+    if (!point) return;
+    ctx.moveTo(point.x*w+5,point.y*h);
+    ctx.arc(point.x*w,point.y*h,5,0,2*Math.PI);
+  });
+  ctx.fill();
   ctx.stroke();
   ctx.lineWidth=3;
   ctx.strokeStyle="#54200b";
@@ -47,7 +58,7 @@ function drawHand(ctx,hand,ratio) {
 }
 
 async function startHandWorker() {
-  const worker=new Worker(new URL("./assets/hand-worker.js?v=warm-2",document.baseURI));
+  const worker=new Worker(new URL("./assets/hand-worker.js?v=contours-9",document.baseURI));
   let pending;
   function finish(error,result) {
     pending?.(error,result);
@@ -72,13 +83,13 @@ async function startHandWorker() {
   return {
     worker:true,
     async detect(input,now) {
-      if (input instanceof ImageData) return (await send({image:input,now},[input.data.buffer])).hand;
+      if (input instanceof ImageData) return send({image:input,now},[input.data.buffer]);
       const scale=Math.min(1,640/Math.max(input.videoWidth,input.videoHeight));
       const image=await createImageBitmap(input,{
         resizeWidth:Math.max(1,Math.round(input.videoWidth*scale)),
         resizeHeight:Math.max(1,Math.round(input.videoHeight*scale))
       });
-      try { return (await send({image,now},[image])).hand; }
+      try { return await send({image,now},[image]); }
       finally { image.close(); }
     },
     close() { worker.terminate(); }
@@ -90,11 +101,15 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
   const label=button.querySelector("span");
   const overlay=feed.querySelector("#hand-points").getContext("2d");
   const touch=navigator.maxTouchPoints>0;
-  const context=touch && document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+  // The display can refresh several times before the camera delivers a new frame.
+  const videoFrames=typeof video.requestVideoFrameCallback==="function";
+  const schedule=callback=>videoFrames ? video.requestVideoFrameCallback(callback) : requestAnimationFrame(callback);
+  let context;
 
   // Use the displayed video orientation on phones, including when the screen rotates.
-  function cameraFrame() {
-    if (!context) return video;
+  function cameraFrame(view) {
+    if (!touch && view===1) return video;
+    context??=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
     const {videoWidth:w,videoHeight:h}=video;
     const scale=Math.min(1,640/Math.max(w,h));
     const width=Math.round(w*scale),height=Math.round(h*scale);
@@ -103,14 +118,16 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
       canvas.width=width;
       canvas.height=height;
     }
-    context.drawImage(video,0,0,width,height);
+    const margin=(1-view)/2;
+    context.drawImage(video,w*margin,h*margin,w*view,h*view,0,0,width,height);
     return context.getImageData(0,0,width,height);
   }
 
   function stop() {
     serial++;
     active=false;
-    cancelAnimationFrame(frame);
+    if (videoFrames) video.cancelVideoFrameCallback(frame);
+    else cancelAnimationFrame(frame);
     stream?.getTracks().forEach(track=>track.stop());
     stream=undefined;
     video.srcObject=null;
@@ -127,26 +144,10 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
       try { return await startHandWorker(); }
       catch { /* Use the main thread in browsers that cannot initialize MediaPipe in a worker. */ }
     }
-    // Start WASM and the model together even when the browser cannot run a worker.
-    async function downloadModel() {
-      const response=await fetch("./assets/hand_landmarker.task",{cache:"force-cache"});
-      if (!response.ok) throw new Error("Cannot load hand model");
-      return new Uint8Array(await response.arrayBuffer());
-    }
-    const modelAssetBuffer=typeof ReadableStream==="function" ? new ReadableStream({
-      async start(controller) {
-        controller.enqueue(await downloadModel());
-        controller.close();
-      }
-    }).getReader() : await downloadModel();
-    const vision=await import("./assets/vision.mjs");
-    const wasm=await vision.FilesetResolver.forVisionTasks("./assets/wasm");
-    const model=await vision.HandLandmarker.createFromOptions(wasm,{
-      baseOptions:{modelAssetBuffer,delegate:"CPU"},
-      runningMode:"VIDEO",numHands:1,minHandDetectionConfidence:.45,minTrackingConfidence:.45
-    });
+    const {createHandModel,detectHand}=await import("./assets/hand-model.mjs?v=contours-9");
+    const model=await createHandModel();
     return {
-      detect:(video,now)=>model.detectForVideo(video,now).landmarks[0],
+      detect:(video,now)=>detectHand(model,video,now),
       close:()=>model.close()
     };
   }
@@ -212,15 +213,16 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
         showStatus("摄像头已断开。");
       },{once:true});
 
-      let lastCheck=0, pose="missing";
-      let reference=0, samples=0, lastHand=0;
-      const accept=gestureLatch(onGesture);
+      let lastCheck=0, pose="missing", lastRatio=0, lastFrame=0;
+      let reference=0, samples=0, lastHand=0, misses=0, view=1;
+      let accept=gestureLatch(onGesture);
       async function detect(now) {
         processing=true;
         try {
-          let hand;
+          let hand,world,edges;
+          const ratio=video.videoWidth/video.videoHeight;
           try {
-            hand=await model.detect(cameraFrame(),now);
+            ({hand,world,edges}=await model.detect(cameraFrame(view),now));
           } catch (error) {
             if (!model.worker || serial!==request) throw error;
             model.close();
@@ -229,12 +231,37 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
             model=await useModel(false);
             return;
           }
-          if (serial!==request) return;
-          const ratio=video.videoWidth/video.videoHeight;
-          drawHand(overlay,hand,ratio);
-          const gap=hand ? pinchGap(hand,ratio) : undefined;
-          const next=hand ? classify(hand,ratio,pose,canOpenGift(),gap) : "missing";
-          pose=accept(next,now,gap);
+          if (serial!==request || document.hidden || ratio!==video.videoWidth/video.videoHeight) return;
+          if (ratio!==lastRatio) {
+            lastRatio=ratio;
+            samples=0;
+            pose="missing";
+            accept=gestureLatch(onGesture);
+          }
+          // Retry a distant hand on a centre crop, still only one inference per frame.
+          // Map every measured point back before measuring the palm or drawing the overlay.
+          if (!hand) {
+            view=++misses%4<2 ? 1 : .75;
+          } else {
+            misses=0;
+            if (view<1) {
+              const nearEdge=hand.some(p=>p.x<.04 || p.x>.96 || p.y<.04 || p.y>.96);
+              const restore=p=>{
+                if (!p) return;
+                p.x=.5+(p.x-.5)*view;
+                p.y=.5+(p.y-.5)*view;
+                if (p.z!==undefined) p.z*=view;
+              };
+              hand.forEach(restore);
+              edges?.forEach(restore);
+              if (nearEdge) view=1;
+            }
+          }
+          const support=hand && handSupport(hand,world,edges);
+          if (hand || now-lastHand>110) drawHand(overlay,hand,ratio,edges);
+          const gap=hand ? pinchGap(support.points,ratio) : undefined;
+          const next=hand ? classify(hand,ratio,pose,canOpenGift(),gap,support) : "missing";
+          pose=accept(next,now,gap,support?.tipGap);
           const hint=pose==="gift" && canOpenGift() ? "单竖食指打开礼盒" : instructions[pose];
           if (indicator.textContent!==hint) indicator.textContent=hint;
           if (hand) {
@@ -248,9 +275,8 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
             }
             const change=samples===4 ? size/reference-1 : 0;
             const zoom=1+Math.sign(change)*Math.max(0,Math.abs(change)-.07)*.85;
-            const palmX=.35*hand[0].x+.65*hand[9].x;
-            const palmY=.35*hand[0].y+.65*hand[9].y;
-            orient(1-2*palmX,1-2*palmY,Math.max(.66,Math.min(1.23,zoom)));
+            const palm=support.palm;
+            orient(1-2*palm.x,1-2*palm.y,Math.max(.66,Math.min(1.23,zoom)));
           } else if (now-lastHand>240) {
             orient(0,0);
           }
@@ -267,13 +293,18 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
       }
       function loop(now) {
         if (serial!==request) return;
-        if (!processing && video.readyState>=2 && video.videoWidth && video.videoHeight && now-lastCheck>=61) {
+        frame=schedule(loop);
+        if (!document.hidden && !processing && video.readyState>=2 && video.videoWidth && video.videoHeight && now-lastCheck>=61) {
+          if (!videoFrames) {
+            const count=video.getVideoPlaybackQuality?.().totalVideoFrames;
+            if (count && count===lastFrame) return;
+            lastFrame=count;
+          }
           lastCheck=now;
           void detect(now);
         }
-        frame=requestAnimationFrame(loop);
       }
-      frame=requestAnimationFrame(loop);
+      frame=schedule(loop);
     } catch(error) {
       if (serial!==request) return;
       stop();

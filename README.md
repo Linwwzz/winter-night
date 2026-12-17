@@ -1,6 +1,6 @@
 # 冬夜来信
 
-[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=smooth-snow-7) · [直接看照片转场](https://linwwzz.github.io/winter-night/?v=smooth-snow-7#photo-demo)
+[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=gestures-10) · [直接看照片转场](https://linwwzz.github.io/winter-night/?v=gestures-10#photo-demo)
 
 打开页面后自动演示圣诞树、飘落的粒子雪花、系绿色蝴蝶结的红色圣诞礼盒、跳动的爱心和照片。两只粒子驯鹿拉着雪橇从夜空飞过，圣诞老人沿途撒下小礼物。打开大礼盒，十六只粒子小礼物分四波弹出。雪橇和大礼盒送出的小礼物共有八种颜色，每份落地时都绽放出与包装同色的烟花。点击底部形态按钮或开启手势即可手动控制。电脑端点击右上角「全屏显示」，按 Esc 退出全屏。
 
