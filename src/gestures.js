@@ -25,6 +25,19 @@ function refineFingers(hand,edges,reach) {
         points[i+1]={...b,x:b.x+.5*weight*dx,y:b.y+.5*weight*dy};
       }
     }
+    // The middle segment has its own measured width. Move the two joints
+    // only along its normal, leaving curl and fingertip depth independent.
+    const j=27+2*finger,i=2+4*finger;
+    if (edges[j] && edges[j+1]) {
+      const a=hand[i],b=hand[i+1];
+      for (const axis of ["x","y"]) {
+        const delta=(edges[j][axis]+edges[j+1][axis])*.5-.4*a[axis]-.6*b[axis];
+        for (const k of [i,i+1]) {
+          if (points[k]===hand[k]) points[k]={...hand[k]};
+          points[k][axis]+=.34*weight*delta;
+        }
+      }
+    }
   }
   return points;
 }
@@ -224,6 +237,20 @@ export function classify(hand, ratio, previous, canOpenGift=false, gap,support=h
   return "neutral";
 }
 
+// Treat off-image predictions as occlusion. A missing observation cannot
+// count as a release or a vote for another pose.
+const outside=p=>p.x<-.008 || p.x>1.008 || p.y<-.008 || p.y>1.008;
+function handAdvice({points,light,world,tipGap},ratio) {
+  const size=Math.max(distance(points[0],points[9],ratio),distance(points[5],points[17],ratio))/Math.max(1,ratio);
+  // The unused fingers may go past the top of a portrait camera while
+  // the thumb and forefinger are still fully visible for a pinch.
+  const contact=world && tipGap<.40 && pinchGap(points,ratio)<.38;
+  if (points.some((p,i)=>(i<=8 || !contact) && outside(p)))
+    return size>.34 ? "手掌退后一点" : "请露出完整手指";
+  if (size<.047) return "手掌靠近一点";
+  if (light<19) return "请给手掌补光";
+}
+
 // Near edge-on, the detector sometimes interchanges the index and middle
 // fingers. Require an observed release on that side before trusting another
 // fingertip, and use the same contact for both recognition and re-arming.
@@ -232,6 +259,27 @@ export function gestureTracker(onGesture,onProgress,personal) {
   let pose="missing",lastHand=-Infinity,sideOpen=-Infinity,profile;
   return (support,ratio,now,canOpenGift)=>{
     if (!support) return pose=accept("missing",now);
+    support.advice=handAdvice(support,ratio);
+    const cropped=support.advice && support.points.some(outside);
+    if (support.advice && (!cropped || support.points.slice(0,9).some(outside))) {
+      // Pointing needs a visible index, not a fully framed wrist. Keep
+      // selection available near the edge without allowing an unbox command.
+      if (cropped && !canOpenGift && !support.points.slice(5,9).some(outside) &&
+          support.light>=28) {
+        classify(support.points,ratio,pose,false,undefined,support);
+        if (support.pointing) {
+          support.advice="";
+          return pose=accept("neutral",now,pinchGap(support.points,ratio),support.tipGap);
+        }
+      }
+      // Even if a fingertip leaves the frame, visible separated knuckles
+      // and a large measured 3D gap can establish release. Never fire here.
+      const {points:p,tipGap}=support;
+      if (cropped && tipGap>.62 && !outside(p[3]) && !outside(p[6]) &&
+          distance(p[3],p[6],ratio)>.44*distance(p[0],p[9],ratio))
+        return pose=accept("neutral",now,pinchGap(p,ratio),tipGap);
+      return pose=accept("missing",now);
+    }
     if (now-lastHand>850) profile=fingerProfile();
     if (now-lastHand>300) sideOpen=-Infinity;
     lastHand=now;
@@ -240,7 +288,15 @@ export function gestureTracker(onGesture,onProgress,personal) {
     const width=d(5,17),scale=Math.max(.001,d(0,9),width);
     let gap=d(4,8)/scale,depth=support.tipGap;
     support.profile=personal;
-    support.pinchOffset=bound(profile(support,ratio,gap)+(personal?.pinch||0),-.044,.066);
+    const size=scale/Math.max(1,ratio);
+    const tilt=width/scale;
+    const far=bound((.135-size)/.07,0,1);
+    const dim=bound((63-(support.light??100))/34,0,1);
+    // A distant tip spans fewer pixels. Only ease contact when depth and
+    // the gap between the actual finger edges agree, never on overlap alone.
+    const verified=depth!=null && depth<.20 && !edges?.[25] && tilt>.48;
+    const offset=verified ? .024*far : -.015*dim;
+    support.pinchOffset=bound(profile(support,ratio,gap)+(personal?.pinch||0)+offset,-.044,.066);
     let state=classify(points,ratio,pose,canOpenGift,gap,support);
     if (world && width<.57*scale) {
       const adjacent=d(4,12)/scale,adjacentDepth=distance3(world[4],world[12])/unit;
@@ -255,11 +311,17 @@ export function gestureTracker(onGesture,onProgress,personal) {
         state="photo";
       }
     }
+    // The side-on release above still supplies evidence for the next
+    // pinch. Don't select a shape from cropped fingers.
+    if (cropped && state!=="photo") state="neutral";
     support.raw=state;
     // Require slightly more evidence for uncertain frames. A clear 3D
     // contact can still advance promptly, including a sideways pinch.
-    const unstable=support.light<42 || scale/Math.max(1,ratio)<.075 || width<.32*scale;
-    const extra=unstable && !(state==="photo" && depth!=null) ? 55 : 0;
+    const uncertainty=Math.max(dim,far, bound((.47-tilt)/.22,0,1));
+    const clear=world && (state==="photo" && verified && gap<.18 ||
+      state==="heart" && d(3,7)+.12*scale<d(4,8) && gap>.17 ||
+      state==="close" && d(8,12)>.46*scale);
+    const extra=clear ? -36+36*uncertainty : state==="photo" && depth<.32 ? 0 : Math.round(58*uncertainty);
     return pose=accept(state,now,gap,depth,extra);
   };
 }
@@ -359,7 +421,20 @@ export function handPair(a,b,ratio) {
     [left,right].every(p=>down(p[4],p[top])>.37*unit &&
       down(p[4],p[top])<2.35*unit && distance(p[4],p[top],ratio)>.49*unit) &&
     distance(left[5],right[5],ratio)>unit*.85;
-  return {heart:shape,span,angle,x:1-a.palm.x-b.palm.x,y:1-a.palm.y-b.palm.y};
+  // A bowl has opposing, upward turned palms. The fingers point inwards
+  // but leave a gap above the thumbs for the floating heart.
+  const bowl=(p,sign)=>{
+    const inside=sign*across(p[12],p[0])/unit;
+    const height=down(p[0],p[12])/unit;
+    return inside>.77 && height>-.18 && height<1.63 &&
+      distance(p[9],p[12],ratio)>.43*unit && sign*across(p[9],p[0])>.24*unit;
+  };
+  const cup=!shape && Math.abs(angle)<.49 && span<3.94*unit && gap(8)>.29 &&
+    gap(12)<2.24 && bowl(left,1) && bowl(right,-1);
+  // Mirror the camera once. Both texture and UI coordinates now share screen axes.
+  return {heart:shape,span,angle,unit,short:Math.min(1,ratio),cup,
+    x:1-a.palm.x-b.palm.x,y:1-a.palm.y-b.palm.y,
+    ax:1-2*a.palm.x,ay:1-2*a.palm.y,bx:1-2*b.palm.x,by:1-2*b.palm.y};
 }
 
 export function pairTracker() {
@@ -386,7 +461,7 @@ export function pairTracker() {
       if (now-apart>330) latched=false;
     }
     const zoom=1+(pair.span/first.span-1)*.87;
-    const twist=Math.max(-.86,Math.min(.86,(pair.angle-first.angle)*1.56));
+    const twist=Math.max(-1.28,Math.min(1.28,(pair.angle-first.angle)*1.67));
     prev={zoom:(prev.zoom??1)*.44+.56*Math.max(.66,Math.min(1.36,zoom)),twist:(prev.twist||0)*.44+.56*twist};
     return {trigger,heart:latched,progress:latched ? 1 : held ? Math.min(.95,(now-since)/165) : 0,
       zoom:held || latched ? 1 : prev.zoom,twist:held || latched ? 0 : prev.twist};

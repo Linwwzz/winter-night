@@ -16,7 +16,8 @@ function paint(canvas,scene,{to,wish},video=false,age=2) {
   const w=canvas.width,h=canvas.height,ctx=canvas.getContext("2d");
   const album=!$("album").hidden;
   const mode=album ? "scatter" : document.querySelector(".page").dataset.mode;
-  const color={tree:"#06302c",scatter:"#0b1429",gift:"#410616",heart:"#641332"}[mode];
+  const ending=!$("keepsake").hidden;
+  const color={tree:"#06302c",scatter:"#0b1429",gift:"#410616",heart:"#641332",text:"#10142a"}[mode];
   const background=ctx.createRadialGradient(.57*w,.48*h,0,.57*w,.48*h,Math.max(w,h)*.67);
   background.addColorStop(0,color);
   background.addColorStop(1,"#02050c");
@@ -28,9 +29,9 @@ function paint(canvas,scene,{to,wish},video=false,age=2) {
   ctx.save();
   ctx.scale(w/bounds.width,h/bounds.height);
   ctx.translate(-bounds.x,-bounds.y);
-  for (const img of document.querySelectorAll("#heart-photos img,#photo")) {
+  for (const img of document.querySelectorAll(ending ? "#keepsake" : "#heart-photos img,#photo")) {
     if (!img.complete || !img.naturalWidth || !img.offsetWidth) continue;
-    const round=img.id!=="photo",parent=img.parentElement;
+    const round=!img.id,parent=img.parentElement;
     if (round && (parent.style.visibility==="hidden" || parent.hasAttribute("data-picked"))) continue;
     const {x,y,width,height}=img.getBoundingClientRect();
     if (width<1 || height<1) continue;
@@ -58,6 +59,7 @@ function paint(canvas,scene,{to,wish},video=false,age=2) {
     }
     ctx.shadowBlur=0;
     ctx.clip();
+    if (!round) ctx.globalAlpha=Number($("album").style.getPropertyValue("--clarity") || 1);
     const s=Math.max(width/img.naturalWidth,height/img.naturalHeight);
     const iw=img.naturalWidth*s,ih=img.naturalHeight*s;
     if (round || opening) ctx.drawImage(img,x+(width-iw)/2,y+(height-ih)/2,iw,ih);
@@ -66,6 +68,7 @@ function paint(canvas,scene,{to,wish},video=false,age=2) {
   }
   ctx.restore();
 
+  if (mode==="text") { ctx.restore();return; }
   const wide=w/h>1.1 && !album;
   const x=wide ? w*.055 : w*.5;
   const y=wide ? h*.445 : album && !video ? h*.872 : h*.098;
@@ -77,7 +80,7 @@ function paint(canvas,scene,{to,wish},video=false,age=2) {
   ctx.font="italic "+size+"px Georgia,serif";
   if (wide) ctx.fillText("Merry",x,y);
   const base=y+(wide ? size*.97 : 0);
-  ctx.fillText(wide ? "Christmas" : "Merry Christmas",x,base,w*(wide ? .255 : .85));
+  ctx.fillText((wide ? "Christmas" : "Merry Christmas")+(ending ? " ♥" : ""),x,base,w*(wide ? .255 : .85));
   const line=Array.from((to ? to+" · " : "")+wish);
   const limit=wide ? 12 : 18;
   const step=Math.min((wide ? .032 : .030)*h,w*(wide ? .031 : .062));
@@ -328,12 +331,14 @@ export function bindLetter({snapshot,pause,resume,preview,library,muted}) {
   $("save-card").onclick=async()=>{
     busy(true);
     try {
-      const source=template || await fetch("./冬夜来信-双击预览.html?v=stardust-14").then(r=>r.text());
+      const source=template || await fetch("./冬夜来信-双击预览.html?v=stardust-15").then(r=>r.text());
       const data=new URLSearchParams(read()).toString().replaceAll("&","&amp;");
       const files=(photos.length || music) ? encodeURIComponent(JSON.stringify({photos,music})) : "";
       const first=/<meta name="winter-wish" content="[^"]*">/,second=/<meta name="winter-media" content="[^"]*">/;
       if (!first.test(source) || !second.test(source)) throw new Error("Missing card template");
-      const html=source.replace(first,()=>'<meta name="winter-wish" content="'+data+'">')
+      const theme=$("themes").querySelector(":checked").value;
+      const html=source.replace(/<meta name="winter-theme" content="[^"]*">/,'<meta name="winter-theme" content="'+theme+'">')
+        .replace(first,()=>'<meta name="winter-wish" content="'+data+'">')
         .replace(second,()=>'<meta name="winter-media" content="'+files+'">');
       download(new Blob([html],{type:"text/html;charset=utf-8"}),"冬夜来信-圣诞贺卡.html");
       info.textContent="贺卡已生成。用浏览器打开 HTML 文件即可离线播放。";

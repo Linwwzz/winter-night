@@ -3,6 +3,11 @@ import {
   PerspectiveCamera, Points, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderer
 } from "three";
 import {sampleWords} from "./words.js";
+import {colorShader,setColors} from "./palette.js";
+import {addMagic} from "./magic.js";
+import {strokeTracker} from "./motions.js";
+import {addLightPhoto} from "./light-photo.js";
+import {addSnowfield} from "./snowfield.js";
 import {addSky} from "./sky.js";
 import {addParcels} from "./parcels.js";
 import {createSleigh,unboxDuration} from "./sleigh.js";
@@ -21,6 +26,8 @@ const branches=[16,14,12,10,8,6].map((count,level)=>
 );
 const [low,second,third,fourth,fifth]=branches;
 const presentTips=[low[0],low[5],low[11],second[2],second[9],third[4],fourth[6],fifth[1]];
+const trinkets=[low[1],low[4],low[9],low[13],low[15],second[1],second[6],second[10],
+  second[13],third[0],third[3],third[6],third[11],fourth[3],fourth[7],fifth[2],fifth[6],branches[5][4]];
 const photoTips=[third[10],second[5],low[8],fourth[1],fifth[5],second[12],low[3],low[14],
   third[1],second[0],low[6],fourth[4],third[7],low[12],second[7],fifth[3],low[2],fourth[8],second[4],third[9],low[10]];
 
@@ -126,12 +133,17 @@ function makeParticles() {
       // A central spine and paired sprays of needles taper to a drooping point.
       const edge=2*(slot%1)-1;
       const fan=edge*(.16+.84*Math.sin(Math.PI*reach));
+      // Alternate layers of fine lateral sprays on each bough.
+      const spray=kind===0 && i%4!==0 ? Math.abs(fan)*.11 : 0;
       const a=tip.angle+fan*3.25/row.length;
-      const r=tip.radius*reach*(1-.095*Math.abs(fan));
+      const taper=spray ? .75*reach+.25*Math.round(9*reach)/9 : reach;
+      const r=tip.radius*(taper+spray)*(1-.15*Math.abs(fan));
       x=r*Math.cos(a);
       z=r*Math.sin(a);
-      y=tip.y+1.12*(1-reach)+.12*Math.abs(fan)+(.5-pine())*(.085+.12*(1-reach));
+      y=tip.y+1.12*(1-taper)+.13*Math.abs(fan)+(.5-pine())*(.073+.115*(1-reach));
+      if (spray && i%5===0) y+=.081*(1-reach)+.064*Math.abs(fan);
       if(kind===0 && reach>.84 && pine()<.28) color=frost;
+      if(kind===0 && spray && reach>.42 && i%7===0) color=[.17,.98,.58];
       if(kind===6 && pine()<.74) color=emerald;
       if(i>=2640 && i<2940) {
         x=.14*Math.cos(angle);z=.14*Math.sin(angle);y=-2.55+.96*h;
@@ -205,7 +217,7 @@ function lightTexture() {
   tex.needsUpdate=true;
   return tex;
 }
-const vertex=`
+const vertex=`${colorShader}
   uniform vec4 uMix;
   uniform vec3 uScale;
   uniform vec2 uHeartScale;
@@ -214,7 +226,8 @@ const vertex=`
   uniform vec2 uSnowPixel,uLook;
   uniform vec2 uTrack[15];
   uniform float uTouch,uTempo;
-  uniform vec4 uJourney,uWave;
+  uniform vec4 uJourney,uWave,uGround,uPath;
+  uniform float uPhase,uGlobe,uGiftFade;
   uniform float uRadiance,uShower,uAccent;
   uniform float uFilm,uLens,uTextSpan,uPair,uTip,uSkyQuality;
   attribute vec3 aCloud,aGift,aColor,aWords;
@@ -237,6 +250,13 @@ const vertex=`
         p.xz*=.91+.31*ring;
         p.y+=.085*sin(ring*6.283);
       }
+    }
+    // Dust leaves the tip of the rotating star in a descending helix.
+    if (kind==3. && aStyle.z<1.28) {
+      float t=fract(.54*uTime+aHeart.z);
+      float a=5.3*t+2.7*uTime+2.*aCloud.y;
+      float r=.12+.52*t;
+      p=vec3(r*cos(a),2.96-.83*t+.16*aCloud.x,r*sin(a));
     }
     return p*uScale.x;
   }
@@ -280,6 +300,10 @@ const vertex=`
       p.yz=hinge+rotation(-1.93*uOpen)*(p.yz-hinge);
       p.yz+=vec2(-.37,.33)*uOpen;
       p.y+=.042*sin(2.1*uTime)*(1.-uOpen);
+      // On the way to the heart, let the lid tumble before it becomes sparks.
+      float leap=uJourney.y*(1.-smoothstep(.39,.76,uPhase));
+      p.y+=2.22*leap;
+      p.xy=rotation(-.76*leap)*p.xy;
       light=mix(light,kind==6. ? 1.95 : bow ? .94 : .42,uOpen);
     }
     // Trace the exposed rim with some of the box's red halo particles.
@@ -439,6 +463,12 @@ const vertex=`
       vec2 aspect=vec2(uStretch,1.);
       float span=min(1.,uStretch);
       gl_Position.xy-=uLook*(.014+.081*depth*depth)*span/aspect;
+      // Slow down at the projected snow surface, settle and dissolve.
+      float across=abs(gl_Position.x-uGround.x)*uStretch;
+      float lands=uGround.z*(1.-smoothstep(.63,1.91,across/max(uGround.w,.1)));
+      float floorY=uGround.y-(depth-.41)*.48*uGround.w;
+      float sink=smoothstep(.0,.14,floorY-gl_Position.y+.02)*lands;
+      gl_Position.y=mix(gl_Position.y,max(gl_Position.y,floorY),lands);
       float wake=0.;
       if (uTouch>.01) {
         vec2 d=(gl_Position.xy-uTrack[0])*aspect;
@@ -475,6 +505,9 @@ const vertex=`
       float words=1.-dot(uMix,vec4(1.));
       vPower*=1.-.84*words*(1.-smoothstep(.24,.56,abs(gl_Position.y)));
       vColor=mix(vColor,vec3(1.,.88,.61),.76*wake);
+      vPower*=1.-sink;
+      diameter*=1.-.65*sink;
+      vColor=mix(vColor,palette(vColor),.38);
       gl_PointSize=uResolution*diameter*screen*(1.+.18*wake);
       return;
     }
@@ -551,6 +584,22 @@ const vertex=`
       float arc=aWords.z*6.283+uTime*1.31;
       p+=letters*vec3(aWords.xy*uTextSpan+vec2(cos(arc),sin(arc))*.006,
           .092*sin(arc)+.064*cos(10.*aWords.x+uTime));
+    }
+    float planet=w.y*uGlobe,orbitRing=0.,rimLight=0.;
+    if (planet>.0) {
+      vec3 n=normalize(aCloud+vec3(.00001));
+      float band=sin(21.*n.y+1.9*sin(n.z*6.+uTime)+.65*sin(8.*n.x));
+      n.xz=rotation(uSpin+uTime*.28)*n.xz;
+      vec3 globe=n*(1.8+.031*band);
+      rimLight=pow(1.-abs(n.z),2.)+.13*band;
+      if (kind==2. || kind==8. || kind==6.) {
+        orbitRing=1.;
+        float a=aStyle.z+.72*uTime;
+        float r=2.13+.71*abs(aCloud.z)+.12*sin(4.*a+uTime);
+        globe=vec3(r*cos(a),.25*r*sin(a)+.055*aCloud.x,.92*r*sin(a));
+        globe.xy=rotation(.39)*globe.xy;
+      }
+      p=mix(p,globe*min(1.08,uStretch*1.10),planet);
     }
     vec4 view=modelViewMatrix*vec4(p,1.);
     // Send sparks out from the rotating surface, reaching both ends of a wide or tall view.
@@ -629,13 +678,54 @@ const vertex=`
       flower.z-=15.;
       petal=uJourney.y;
       view.xyz=mix(view.xyz,flower,petal);
-      hue=.025+.975*pow(.5+.5*cos(lane*2.4+vec3(0.,4.19,2.09)+.51),vec3(1.8));
+      hue=mix(vec3(1.,.025,.25),vec3(1.,.6,.73),.5+.5*cos(2.4*lane+aCloud.z));
     } else if(uJourney.w>.001 && (kind==2. || kind==6.)) {
       iris=uJourney.w;
       float a=aHeart.w+7.8*uJourney.z;
       float radius=(.38+2.81*pow(1.-smoothstep(.02,.40,uJourney.z),2.))*(1.+.09*aCloud.z);
       vec3 ring=vec3(vec2(cos(a),sin(a))*radius*min(1.,uStretch),-14.+.6*sin(3.*a));
       view.xyz=mix(view.xyz,ring,iris);
+    }
+    // Use the real model points in each passage. Keep the outer sparks
+    // free to sweep all the way across portrait and landscape screens.
+    float trail=0.;
+    vec3 streak=vec3(1.,.65,.18);
+    if (uPath.x>0. && (kind==8. || kind==2. || kind==6. || aStyle.z>4.65)) {
+      float strand=mod(float(gl_VertexID),3.);
+      float f=.5+.5*aHeart.z;
+      float a=2.094*strand+5.8*f-8.4*uPhase+.13*aCloud.z;
+      float r=(1.14+1.44*sin(f*3.14)+.21*aCloud.x)*min(1.05,uStretch);
+      vec3 ribbon=vec3(r*cos(a),4.8*f-3.2+1.85*uPhase,-15.+r*sin(a));
+      trail=uPath.x;
+      view.xyz=mix(view.xyz,ribbon,trail);
+      streak=mix(vec3(1.,.62,.13),vec3(1.,.036,.42),smoothstep(.23,.75,uPhase+.31*f));
+    } else if (uPath.y>0.) {
+      float level=clamp((position.y+2.6)/5.9,0.,1.);
+      float grow=smoothstep(.24,.85,uPhase+.22*(1.-level)+.045*aCloud.y);
+      float a=aStyle.z+6.2*uPhase;
+      float y=clamp((uPhase-.23)*1.58,.0,1.);
+      vec3 rising=vec3(cos(a)*(1.-grow),-2.56+5.28*y+.85*aCloud.y,-15.+sin(a)*(1.-grow));
+      vec3 branch=(modelViewMatrix*vec4(treePosition(kind,wave),1.)).xyz;
+      view.xyz=mix(view.xyz,mix(rising,branch,grow),uPath.y);
+      trail=uPath.y*(1.-grow);
+      streak=mix(vec3(1.,.09,.29),vec3(1.,.86,.42),y);
+    } else if (uPath.z>0.) {
+      float lane=floor(4.*fract(aStyle.z));
+      float f=pow(.5+.5*aHeart.z,.57);
+      float a=lane*1.571+5.2*f-8.*uPhase+.33*aCloud.z;
+      float r=(.15+f*5.5)*(1.-.84*uPhase)*min(1.38,uStretch);
+      vec3 spiral=vec3(cos(a)*r,.41*sin(a)*r-.42+.29*aCloud.y+.44*cos(3.*a),-15.+.87*r*sin(a));
+      view.xyz=mix(view.xyz,spiral,uPath.z);
+      trail=uPath.z;
+      streak=mix(vec3(.20,.65,1.),vec3(1.,.76,.25),.5+.5*cos(lane*2.2+aCloud.x));
+    } else if (uPath.w>0. && aStyle.z>2.2) {
+      // A short tunnel through the opening heart.
+      float a=aHeart.w;
+      float r=(.74+3.8*uPhase+.18*aCloud.z)*min(1.,uStretch);
+      vec3 tunnel=vec3(r*cos(a),r*sin(a),-13.+5.1*uPhase+1.9*aCloud.z);
+      view.xyz=mix(view.xyz,tunnel,uPath.w);
+      trail=uPath.w;
+      streak=mix(vec3(1.,.23,.42),vec3(1.,.83,.49),uPhase);
     }
     float paired=0.;
     if(uPair>0.) {
@@ -691,12 +781,20 @@ const vertex=`
       vFlare=(.74+1.1*flash)*step(10.,size);
       size*=.72+.52*flash+w.y*.85-.24*w.z-.15*w.w-.19*w.x;
       vPower*=.96+.49*flash;
+      float stepLight=pow(.5+.5*cos((position.y+2.)*1.46-2.46*uTime),9.);
+      vPower*=1.+w.x*(1.35*stepLight-.21);
     } else {
       if(kind>=2.) size=mix(1.55+sparkle*1.45,size,w.x);
       if(kind==2.) vPower*=1.+w.x*(1.12*front-.55+.25*sin(wave*2.));
       if(kind==0.) size*=1.32+.24*w.w+.10*w.x;
       if(kind>=3. && kind<6.) size*=1.+1.03*w.w+.74*w.z;
-      if(kind==3.) vPower+=w.x*.74;
+      if(kind==3.) {
+        if(aStyle.z<1.28) {
+          float age=fract(.54*uTime+aHeart.z);
+          vPower*=1.-w.x*age;
+          size*=1.+w.x*(.62*flash);
+        } else vPower+=w.x*.79;
+      }
       size*=(1.+.35*flash)*(1.-.19*w.y);
       vPower*=1.-.24*w.y+.18*w.w;
     }
@@ -797,6 +895,11 @@ const vertex=`
       }
       if (kind==4.) size*=1.+1.42*exp(-13.*pow(abs(uFilm-10.56),2.));
     }
+    if(trail>.001) {
+      vColor=mix(vColor,streak,trail);
+      size=mix(size,3.1+flash*4.9,trail);
+      vPower=mix(vPower,(.38+1.2*flash)*(.56+.54*front),trail);
+    }
     if(paired>0.) {
       vColor=mix(vColor,mix(vec3(1.,.03,.28),vec3(1.,.77,.42),flash),paired);
       vPower=mix(vPower,(.15+.36*flash),paired);
@@ -809,14 +912,15 @@ const vertex=`
         float glow=pow(.5+.5*cos(17.*aWords.x-uTime*2.8+aWords.y*3.),5.);
         float shine=step(.986,aWords.z)*flash;
         vColor=mix(vColor,mix(vec3(1.,.56,.17),vec3(1.,.95,.70),.30+glow*.38+.26*flash),letters);
-        size=mix(size,(2.35+1.75*flash+shine*20.)*clamp(.22*uTextSpan,.69,1.55),letters);
-        vPower=mix(vPower,.81+.38*glow+.34*flash,letters);
+        float px=max(1.,uResolution/max(.7,uPixel));
+        size=mix(size,(3.12+1.94*flash+shine*22.)*clamp(.23*uTextSpan,.83,1.51)*sqrt(px),letters);
+        vPower=mix(vPower,1.14+.64*glow+.48*flash,letters);
         vKind=mix(vKind,shine>.03 ? 1. : 0.,step(.5,letters));
         vFlare=mix(vFlare,1.84*shine,letters);
       }
     }
     // Fade the scattered stars behind the album, leaving the snow in motion.
-    vPower*=1.-uAlbum*w.y;
+    vPower*=(1.-uAlbum*w.y)*(1.-.86*uGiftFade);
     // Compensate for the wider spacing of the star field on landscape screens.
     size*=1.+.20*smoothstep(.8,1.8,uStretch)*max(w.y,burst);
     gl_Position=projectionMatrix*view;
@@ -837,6 +941,16 @@ const vertex=`
       vec2 aspect=vec2(uStretch,1.);
       vec2 d=(gl_Position.xy/gl_Position.w-uTrack[0])*aspect;
       float pull=(1.-smoothstep(.015,.38*min(1.,uStretch),length(d)))*uTouch*(.35+.65*front);
+      // Trace successive branches as the fingertip passes over the pine.
+      if(w.x>.1 && uTip>.0) {
+        for (int k=0;k<12;k+=3) {
+          vec2 delta=(gl_Position.xy/gl_Position.w-uTrack[k])*aspect;
+          float paint=(1.-smoothstep(.02,.21*min(1.,uStretch),length(delta)))*(1.-float(k)/13.)*w.x;
+          vColor=mix(vColor,vec3(1.,.79,.21),paint);
+          vPower*=1.+1.35*paint;
+          size*=1.+.33*paint;
+        }
+      }
       if(pull>.001) {
         vec2 next=rotation(1.38*pull)*d*(1.-.37*pull);
         gl_Position.xy+=(next-d)/aspect*gl_Position.w;
@@ -849,6 +963,14 @@ const vertex=`
     float blur=uLens*smoothstep(2.4,5.6,abs(view.z+15.))*max(w.y,drift);
     size+=blur*12.*uSkyQuality;
     vPower*=1.-.66*blur;
+    if (planet>.0) {
+      vec3 ice=mix(vec3(.035,.23,.95),vec3(.12,1.,.94),clamp(.32+rimLight,0.,1.));
+      vec3 color=mix(ice,mix(vec3(1.,.41,.07),vec3(1.,.88,.62),flash),orbitRing);
+      vColor=mix(vColor,color,planet);
+      vPower=mix(vPower,(.22+.66*front+1.45*rimLight+.42*flash)*(.8+.22*orbitRing),planet);
+      size=mix(size,2.3+3.1*flash+step(.987,aStyle.y)*11.,planet);
+    }
+    vColor=palette(vColor);
     gl_PointSize=max(1.,size*uPixel*depth);
   }`;
 
@@ -871,7 +993,7 @@ const glow=`
     gl_FragColor=vec4(vColor,value*vPower);
   }`;
 
-export function createParticles(container,motion,musicPosition) {
+export function createParticles(container,motion,musicPosition,onDraw) {
   const renderer=new WebGLRenderer({alpha:true,antialias:false,powerPreference:"high-performance"});
   renderer.setClearColor(0x000000,0);
   renderer.domElement.setAttribute("aria-hidden","true");
@@ -882,7 +1004,7 @@ export function createParticles(container,motion,musicPosition) {
   const camera=new PerspectiveCamera(2*Math.atan(half/cameraDistance)*180/Math.PI,1,1,40);
   camera.position.z=cameraDistance;
   camera.updateMatrixWorld();
-  const options={sky:true,lens:true,trail:true};
+  const options={sky:true,lens:true,trail:true,theme:"classic",quality:"auto"};
   const input=makeParticles();
   const geometry=new BufferGeometry();
   for (const [name,values] of Object.entries(input)) {
@@ -897,6 +1019,17 @@ export function createParticles(container,motion,musicPosition) {
   const cursor=new Vector2(),look=new Vector2();
   const journey=new Vector4(0,0,0,0),wave=new Vector4(0,0,0,0);
   let waveStart=-Infinity,showerStart=-Infinity,lightStart=-Infinity;
+  let planet=false,explosion=-Infinity,duoLift=0,liftTarget=0;
+  let stroke=strokeTracker(),source;
+  function sketch(x,y,input) {
+    if (motion.matches || !options.trail || albumOpen || filmDone || document.querySelector("dialog[open]")) return;
+    if (source!==input) { stroke=strokeTracker();source=input; }
+    const shape=stroke(x,y,performance.now(),width/height);
+    if (!shape) return;
+    if (shape.action==="circle") magic.circle(shape);
+    onDraw(shape.action);
+    return shape.action;
+  }
   let dolly=0,orbit=0,afterFrame,filmDone,twist=0,targetTwist=0;
   let skyQuality=1,lastTip=-Infinity,pairStart=-Infinity;
   let arrival=document.getElementById("arrival");
@@ -919,6 +1052,7 @@ export function createParticles(container,motion,musicPosition) {
   const uniforms={
     uFilm:{value:99},uLens:{value:1},uSky:{value:1},uTextSpan:{value:1},
     uPair:{value:0},uTip:{value:0},uSkyQuality:{value:1},
+    uPath:{value:new Vector4()},uPhase:{value:0},uGlobe:{value:0},uGiftFade:{value:0},
     uJourney:{value:journey},uWave:{value:wave},uAccent:{value:0},uRadiance:{value:0},uShower:{value:0},
     uTrack:{value:track},uTouch:{value:0},uTempo:{value:0},uLook:{value:new Vector2()},
     uMix:{value:weights},uTime:{value:0},uPixel:{value:1},uTurn:{value:.3},uTilt:{value:0},uAlbum:{value:0},
@@ -926,9 +1060,12 @@ export function createParticles(container,motion,musicPosition) {
     uOpen:{value:0},uGiftTime:{value:-1},uResolution:{value:1},uSnowPixel:{value:new Vector2()},
     uPulse:{value:1},uBeat:{value:0},uBloom:{value:0},uHeartScale:{value:heartScale},uLight:{value:lightTexture()}
   };
+  const tint=setColors(uniforms);
   const sky=new Group();
   scene.add(sky);
   const showSky=addSky(sky,uniforms);
+  const showGround=addSnowfield(scene,uniforms,input);
+  const lightPhoto=addLightPhoto(scene,container,uniforms,motion);
   const lights=new Points(geometry,new ShaderMaterial({
     uniforms,vertexShader:vertex,fragmentShader:glow,
     transparent:true,depthWrite:false,blending:AdditiveBlending
@@ -936,8 +1073,9 @@ export function createParticles(container,motion,musicPosition) {
   lights.frustumCulled=false;
   lights.renderOrder=1;
   group.add(lights);
-  const animateParcels=addParcels(group,presentTips,photoTips);
+  const animateParcels=addParcels(group,presentTips,photoTips,trinkets,uniforms);
   const sleigh=createSleigh(scene,group,camera,uniforms);
+  const magic=addMagic(scene,uniforms,sleigh);
   let turn=.3, spin=.3, velocity=0, previous=0, nextFrame=0;
   let palmTargetX=0, palmTargetY=0, palmX=0, palmY=0;
   let targetZoom=1, palmZoom=1, zoom=1, basePixel=1;
@@ -946,6 +1084,7 @@ export function createParticles(container,motion,musicPosition) {
   let wide=false;
   const heartPhotos=container.parentNode.querySelector(".heart-photos");
   const page=container.closest(".page");
+  const keepsake=document.getElementById("keepsake");
   let guideSpace=0, guideFit=0;
   new ResizeObserver(([entry])=>{
     const h=entry.target.offsetHeight;
@@ -973,6 +1112,7 @@ export function createParticles(container,motion,musicPosition) {
     if (options.trail) {
       lastTip=now;
       trace(x/width*2-1,1-y/height*2,true);
+      if (sketch(x/width*2-1,1-y/height*2,"hand")) {aim(null,true);return false;}
     }
     finger.hidden=false;
     finger.style.transform="translate3d("+x+"px,"+y+"px,0) translate(-50%,-50%)";
@@ -993,7 +1133,7 @@ export function createParticles(container,motion,musicPosition) {
     }
     return !!locked;
   }
-  let transitionStart=0, transitionDuration=0;
+  let transitionStart=0,transitionDuration=0,travelMs=0;
   let albumOpen=false;
   function placeThumbnails(time) {
     const n=thumbnails.length;
@@ -1006,14 +1146,15 @@ export function createParticles(container,motion,musicPosition) {
     thumbnails.forEach(({img,hx,hy,spread,angleOffset},i)=>{
       const tip=photoTips[i], angle=tip.angle+turn, r=tip.radius;
       const wave=Math.sin(time*1.3+i*4);
+      const swing=.16*Math.sin(1.43*time+2.4*i);
       const phase=i*2.4+spin*.63+palmX*.68;
       const xa=Math.cos(phase)*spread, ya=Math.sin(phase)*spread;
       const ringAngle=angleOffset+drift;
       const clearance=Math.max(0,Math.sin(ringAngle))**4;
       const depth=Math.sin(i*2.4+spin+palmX*.81)*3.65;
       projection.set(
-        tree*r*Math.cos(angle)*scale.x+sky*xa*width/pixelsPerUnit*.41+love*hx*uniforms.uPulse.value*heartScale.x+ring*2.93*Math.cos(ringAngle)*(1+clearance)*scale.z,
-        tree*(tip.y-.34)*scale.x+sky*ya*2.74+love*hy*uniforms.uPulse.value*heartScale.y+ring*(2.68*Math.sin(ringAngle)-.39*clearance)*scale.z+wave*.055*(1-tree),
+        tree*(r*Math.cos(angle)+.34*Math.sin(swing))*scale.x+sky*xa*width/pixelsPerUnit*.41+love*hx*uniforms.uPulse.value*heartScale.x+ring*2.93*Math.cos(ringAngle)*(1+clearance)*scale.z,
+        tree*(tip.y-.34*Math.cos(swing))*scale.x+sky*ya*2.74+love*hy*uniforms.uPulse.value*heartScale.y+ring*(2.68*Math.sin(ringAngle)-.39*clearance)*scale.z+wave*.055*(1-tree),
         tree*r*Math.sin(angle)*scale.x+sky*depth+love*.28*heartScale.x+ring*(.64+.35*wave)*scale.z);
       projection.applyEuler(group.rotation).multiplyScalar(group.scale.x).add(group.position);
       const factor=cameraDistance/Math.max(2,-(eye[2]*projection.x+eye[6]*projection.y+eye[10]*projection.z+eye[14]));
@@ -1025,9 +1166,10 @@ export function createParticles(container,motion,musicPosition) {
       const orb=thumbnails[i];
       orb.x=width*(projection.x+1)*.5;
       orb.y=height*(1-projection.y)*.5;
-      orb.alpha=visibility*visible*Math.min(1,.88+(factor-1)*2.6+love*.09+.10*ring+.08*sky)*(1-uniforms.uBloom.value)*(1-uniforms.uOpen.value);
+      const nearCup=magic.shade(projection.x,projection.y,width/height);
+      orb.alpha=(1-nearCup)*(1-uniforms.uGlobe.value)*visibility*visible*Math.min(1,.88+(factor-1)*2.6+love*.09+.10*ring+.08*sky)*(1-uniforms.uBloom.value)*(1-uniforms.uOpen.value);
       img.style.opacity=orb.alpha.toFixed(2);
-      img.style.visibility=uniforms.uOpen.value>.95 || visible<.03 || visibility<.04 ? "hidden" : "";
+      img.style.visibility=uniforms.uGlobe.value>.96 || uniforms.uOpen.value>.95 || visible<.03 || visibility<.04 ? "hidden" : "";
     });
   }
   function snowBudget() {
@@ -1041,7 +1183,7 @@ export function createParticles(container,motion,musicPosition) {
     uniforms.uResolution.value=resolution;
     basePixel=resolution*Math.max(.60,Math.min(1.85,pixelsPerUnit/94))*Math.max(.65,scale.x);
   }
-  function resize() {
+  function resize(qualityChanged=false) {
     const {clientWidth:w,clientHeight:h}=container;
     if (!h || !w) return;
     const resized=width!==w || height!==h;
@@ -1061,9 +1203,18 @@ export function createParticles(container,motion,musicPosition) {
     uniforms.uStretch.value=w/h;
     updateTextSpan();
     const previousLimit=maxResolution;
-    maxResolution=page.hasAttribute("data-recording") ? 720/w : Math.min(Math.max(1.35,devicePixelRatio),2.5,Math.sqrt(3750000/(w*h)));
+    const {quality}=options;
+    const smooth=quality==="smooth",ultra=quality==="ultra",sharp=quality==="sharp";
+    const limit=smooth ? 1450000 : ultra ? 7100000 : sharp ? 4650000 : 3750000;
+    const density=smooth ? 1.22 : ultra ? Math.min(3.2,Math.max(1.96,1.34*devicePixelRatio)) :
+      Math.min(Math.max(sharp ? 1.55 : 1.35,devicePixelRatio),2.5);
+    maxResolution=page.hasAttribute("data-recording") ? 720/w : Math.min(density,Math.sqrt(limit/(w*h)));
     resolution=Math.min(maxResolution,resolution*maxResolution/previousLimit);
-    if (resized || previousLimit!==maxResolution) {
+    if (qualityChanged===true) {
+      resolution=maxResolution;
+      skyQuality=smooth ? .6 : 1;
+    }
+    if (resized || qualityChanged===true || previousLimit!==maxResolution) {
       frameCount=frameTime=smoothWindows=0;
       resizeBuffer();
     }
@@ -1111,13 +1262,15 @@ export function createParticles(container,motion,musicPosition) {
         smoothWindows=fps>=57 ? smoothWindows+1 : 0;
         let next=resolution;
         // Reduce peripheral effects first. Keep letters, photos and the pine in focus.
-        if (fps<51 && skyQuality>.62) {
+        const low=options.quality==="ultra" ? 34 : options.quality==="sharp" ? 44 : 51;
+        const skyLimit=options.quality==="smooth" ? .60 : 1;
+        if (fps<low && skyQuality>.62) {
           skyQuality=Math.max(.60,skyQuality-.22);
           snowBudget();
-        } else if (fps<50) next=Math.max(maxResolution*.66,resolution*.84);
-        else if (smoothWindows>=3 && (resolution<maxResolution || skyQuality<1)) {
+        } else if (fps<low) next=Math.max(maxResolution*.66,resolution*.84);
+        else if (smoothWindows>=3 && (resolution<maxResolution || skyQuality<skyLimit)) {
           if (resolution<maxResolution) next=Math.min(maxResolution,resolution+.12*maxResolution);
-          else { skyQuality=Math.min(1,skyQuality+.2); snowBudget(); }
+          else { skyQuality=Math.min(skyLimit,skyQuality+.2); snowBudget(); }
           smoothWindows=0;
         }
         if (next!==resolution) {
@@ -1127,13 +1280,23 @@ export function createParticles(container,motion,musicPosition) {
         frameCount=frameTime=0;
       }
     }
-    const progress=transitionDuration ? Math.min(1,Math.max(0,(now-transitionStart)/transitionDuration)) : 1;
+    // Compilation and a background tab must not consume the whole transition.
+    if (transitionDuration && layer===scene) {
+      travelMs+=Math.min(65,Math.max(0,now-transitionStart));
+      transitionStart=now;
+    }
+    const progress=transitionDuration ? Math.min(1,travelMs/transitionDuration) : 1;
+    uniforms.uPhase.value=progress;
     const eased=progress*progress*(3-2*progress);
     weights.lerpVectors(origin,target,eased);
     const pace=motion.matches ? .29 : 1;
     uniforms.uSweep.value=motion.matches ? 0 : 1;
-    const burst=!target.y && !motion.matches && progress<1 ? Math.sin(progress*Math.PI)**2 : 0;
-    uniforms.uBloom.value=Math.max(burst,uniforms.uBloom.value-elapsed*5);
+    const burst=!target.y && !motion.matches && progress<1 ?
+      Math.sin(progress*Math.PI)**2*(1-target.x*(.46*origin.y+.64*origin.z)) : 0;
+    const boom=motion.matches || now-explosion>850 ? 0 : Math.sin(Math.PI*(now-explosion)/850)**2;
+    uniforms.uBloom.value=Math.max(burst,boom,uniforms.uBloom.value-elapsed*5);
+    uniforms.uGlobe.value+=(Number(planet)-uniforms.uGlobe.value)*(1-Math.exp(-elapsed*5.2));
+    if (!planet && uniforms.uGlobe.value<.001) uniforms.uGlobe.value=0;
     const time=uniforms.uTime.value+=elapsed*pace;
     // On slow devices wait for the sleigh to be drawable before its entrance.
     if (filmDone && (layer===scene || uniforms.uFilm.value<1.6)) uniforms.uFilm.value+=elapsed;
@@ -1142,15 +1305,20 @@ export function createParticles(container,motion,musicPosition) {
     if (filmDone && film>=13) filmDone();
     const enabled=options.lens && !motion.matches;
     const lens=uniforms.uLens.value=enabled ? 1 : 0;
+    tint(options.theme,motion.matches ? 1 : 1-Math.exp(-elapsed*6));
     showSky(options.sky);
     uniforms.uSky.value=Number(options.sky);
-    uniforms.uPair.value=motion.matches || now-pairStart>1310 ? 0 : (now-pairStart)/1310;
+    uniforms.uPair.value=motion.matches || now<=pairStart || now-pairStart>1310 ? 0 : (now-pairStart)/1310;
     uniforms.uTip.value=now-lastTip<370 ? 1 : 0;
     const arc=motion.matches || progress===1 ? 0 : Math.sin(Math.PI*progress);
     const bow=(origin.x*target.w+origin.w*target.x)*Math.min(1,1.30*arc*arc);
     const flowers=origin.w*target.z*Math.min(1,1.35*arc*arc);
     const iris=albumOpen && !motion.matches ? origin.z*target.y*smoothStep(progress/.18)*(1-smoothStep((progress-.23)/.27)) : 0;
     journey.set(bow,flowers,target.x ? 1-progress : progress,iris);
+    const arcLight=arc*arc;
+    uniforms.uPath.value.set(origin.x*target.z*Math.min(1,1.22*arcLight),
+      origin.z*target.x*smoothStep((progress-.18)/.26)*(1-smoothStep((progress-.70)/.30))*uniforms.uSweep.value,
+      origin.y*target.x*Math.min(1,1.33*arcLight),albumOpen ? origin.z*target.y*arcLight : 0);
     const inertia=1-Math.exp(-elapsed*20);
     const direction=target.x || target.z ? -1 : 1;
     dolly+=(lens*arc*(2.12*Math.sin(progress*circle)-.55)-dolly)*inertia;
@@ -1158,14 +1326,14 @@ export function createParticles(container,motion,musicPosition) {
     const approach=film<13 ? (1-smoothStep((film-8.24)/4.35))*smoothStep((film-5.62)/2.34)*lens : 0;
     const pan=orbit*.72+approach*.53+.042*lens*Math.sin(time*.39);
     const tilt=lens*(.10*arc*arc-.17*approach);
-    const radius=cameraDistance-dolly+approach*2.25;
+    const radius=cameraDistance-dolly+approach*2.25-2.55*lens*uniforms.uPath.value.w;
     camera.position.set(Math.sin(pan)*Math.cos(tilt),Math.sin(tilt),Math.cos(pan)*Math.cos(tilt)).multiplyScalar(radius);
     camera.lookAt(0,0,0);
     camera.updateMatrixWorld();
     wave.z=Math.max(0,Math.min(1,(now-waveStart)/720));
     wave.w=motion.matches ? 0 : smoothStep(wave.z/.12)*(1-smoothStep((wave.z-.24)/.76));
-    uniforms.uShower.value=motion.matches || now-showerStart>3100 ? 0 : (now-showerStart)/3100;
-    uniforms.uRadiance.value=motion.matches || now-lightStart>2350 ? 0 : (now-lightStart)/2350;
+    uniforms.uShower.value=motion.matches || now<showerStart || now-showerStart>3100 ? 0 : (now-showerStart)/3100;
+    uniforms.uRadiance.value=motion.matches || now<=lightStart || now-lightStart>2350 ? 0 : (now-lightStart)/2350;
     const active=options.trail && now-lastTouch<180 && !albumOpen && !motion.matches;
     const strength=active ? Math.min(1,.25+track[0].distanceTo(cursor)*11) : 0;
     uniforms.uTouch.value+=(strength-uniforms.uTouch.value)*(1-Math.exp(-elapsed*(active ? 21 : 5)));
@@ -1203,6 +1371,8 @@ export function createParticles(container,motion,musicPosition) {
     const pulse=Math.pow(.5+.5*Math.cos(beat-.54),13);
     const echo=Math.pow(.5+.5*Math.cos(beat-2.05),16);
     uniforms.uPulse.value=1+(.145*pulse+.087*echo-.036)*(motion.matches ? .24 : 1);
+    if (origin.z>.5 && target.x && progress<.36 && !motion.matches)
+      uniforms.uPulse.value+=.16*origin.z*Math.sin(progress*Math.PI/.36)**2;
     const ring=weights.w, love=weights.z;
     // A second tap or an early gesture waits for the box to finish assembling.
     const giftTime=uniforms.uGiftTime;
@@ -1213,7 +1383,7 @@ export function createParticles(container,motion,musicPosition) {
     twist+=(targetTwist-twist)*smooth;
     group.rotation.set(
       -.11*palmY-.14*look.y+ring*(.28+.08*Math.cos(time*.87))+love*.16*Math.cos(time*.84)+weights.x*.115*Math.sin(time*.68),
-      -.26*orbit+.34*palmX+.31*look.x+ring*(.50+.36*Math.sin(time*.68+.65))*(1-.63*open)-love*.59*Math.sin(time*.91),
+      -.26*orbit+.36*twist+.34*palmX+.31*look.x+ring*(.50+.36*Math.sin(time*.68+.65))*(1-.63*open)-love*.59*Math.sin(time*.91),
       twist+ring*.045*Math.sin(time*.7)+love*.042*Math.sin(time*.69));
     const ringFit=wide ? 1 : Math.min(1,(height-Math.min(310,height*.42))/(6.08*pixelsPerUnit*scale.z));
     // Ease the whole model above the open guide, leaving the snowfall full screen.
@@ -1224,6 +1394,7 @@ export function createParticles(container,motion,musicPosition) {
     palmZoom+=(targetZoom-palmZoom)*(1-Math.exp(-elapsed*5.8));
     // Keep more headroom for the heart at the peak of a beat.
     zoom=palmZoom-Math.max(0,palmZoom-1)*(.52*love+.28*ring+.22*weights.y);
+    zoom+=uniforms.uGlobe.value*(1+.16*(palmZoom-1)-zoom);
     const modelZoom=zoom*(1-open*(wide ? .27 : .18))*(1+focus*(wide ? .025 : .085)*(1-weights.y));
     group.scale.setScalar(fit*modelZoom);
     uniforms.uPixel.value=basePixel*modelZoom;
@@ -1235,10 +1406,22 @@ export function createParticles(container,motion,musicPosition) {
     const stage=film<13 ? smoothStep((film-7.6)/3.65) : 1;
     camera.setViewOffset(width,height,-shift*(1-focus)*stage,height*(lift*(1-focus)*stage+guideFit*.39),width,height);
     const followX=wide ? Math.min(1.1,width/pixelsPerUnit*.10) : width/pixelsPerUnit*.065;
-    group.position.set(palmX*followX,palmY*.40-open*scale.z*.86,0);
+    duoLift+=(liftTarget-duoLift)*smooth;
+    group.position.set(palmX*followX,palmY*.40+duoLift-open*scale.z*.86,0);
+    magic.update(elapsed,!motion.matches && !albumOpen && film>12);
+    uniforms.uGiftFade.value+=(Number(page.dataset.surprise==="orb")-uniforms.uGiftFade.value)*inertia;
+    showGround(camera,group,(1-uniforms.uBloom.value)*(1-uniforms.uAlbum.value)*smoothStep((film-5.4)/2.5));
     placeThumbnails(time);
-    animateParcels(time,turn,weights,scale,Math.max(uniforms.uBloom.value,1-smoothStep((film-8.35)/1.06)),thumbnails.length);
+    if (!keepsake.hidden) {
+      projection.copy(group.position).project(camera);
+      const x=(projection.x*width*.5).toFixed(1);
+      const y=(-projection.y*height*.5).toFixed(1);
+      const s=(group.scale.x*(.65+.35*uniforms.uPulse.value)).toFixed(3);
+      keepsake.style.transform="translate3d("+x+"px,"+y+"px,0) translate(-50%,-50%) scale("+s+")";
+    }
+    animateParcels(thumbnails.length);
     sleigh.draw(time,width,height,resolution,skyQuality,film);
+    if(layer===scene) lightPhoto.update(elapsed);
     renderer.render(layer,camera);
     if (arrival) { arrival.remove(); arrival=null; }
     afterFrame?.(renderer.domElement,now);
@@ -1264,17 +1447,20 @@ export function createParticles(container,motion,musicPosition) {
     origin.copy(weights);
     target.copy(next);
     transitionStart=performance.now();
-    transitionDuration=motion.matches ? 320 : name==="text" ? 1030 : name==="heart" ? 1230 : name==="scatter" ? 880 : origin.y>.4 ? 1130 : 750;
+    travelMs=0;
+    transitionDuration=motion.matches ? 320 : name==="text" ? 1030 : name==="heart" ? 990 : name==="scatter" ? (albumOpen ? 515 : 735) : origin.y>.4 ? 880 : origin.z>.45 ? 890 : 690;
   }
   let dragX;
   container.addEventListener("pointerdown", e=>{
     trace(e.clientX/width*2-1,1-e.clientY/height*2);
+    if(e.isPrimary) {stroke=strokeTracker();sketch(cursor.x,cursor.y,"pointer");lastTip=performance.now();}
     if (target.y<.5) return;
     dragX=e.clientX;
     container.setPointerCapture(e.pointerId);
   });
   container.addEventListener("pointermove",e=>{
     trace(e.clientX/width*2-1,1-e.clientY/height*2);
+    if (e.isPrimary && e.buttons===1) {sketch(cursor.x,cursor.y,"pointer");lastTip=performance.now();}
     if (dragX===undefined) return;
     velocity=Math.max(-3,Math.min(3,(e.clientX-dragX)*.32));
     dragX=e.clientX;
@@ -1283,9 +1469,13 @@ export function createParticles(container,motion,musicPosition) {
   container.addEventListener("pointerup",endDrag);
   container.addEventListener("lostpointercapture",endDrag);
   return {
-    aim,options,endOpening,
+    aim,options,endOpening,lightPhoto,magic,
+    globe(value) {planet=value;},
+    explode() {planet=false;explosion=performance.now();},
     opening(done) {
       filmDone=done;
+      planet=false;
+      magic.reset();
       uniforms.uFilm.value=0;
       uniforms.uGiftTime.value=-1;
       transitionDuration=0;
@@ -1308,11 +1498,15 @@ export function createParticles(container,motion,musicPosition) {
       sleigh.burst(.25,.33,stamp,5);
       sleigh.burst(.77,.37,stamp+.19,3);
       sleigh.burst(.49,.24,stamp+.39,5);
-      if (target.z) transitionDuration=1310;
+      if (target.z && travelMs<transitionDuration) transitionDuration=1030;
+      showerStart=pairStart+420;
     },
     get aimed() { return locked && performance.now()<until ? thumbnails.indexOf(locked) : undefined; },
     capture(callback) { afterFrame=callback; },
     reset() {
+      magic.reset();
+      planet=false;
+      explosion=-Infinity;
       weights.set(1,0,0,0);
       target.copy(weights);
       origin.copy(weights);
@@ -1341,8 +1535,11 @@ export function createParticles(container,motion,musicPosition) {
       return renderer.domElement;
     },
     get openingGift() { return uniforms.uGiftTime.value>=0; },
-    openGift() {
-      if (target.w && !albumOpen && uniforms.uGiftTime.value<0) uniforms.uGiftTime.value=0;
+    openGift(surprise=false) {
+      if (target.w && !albumOpen && uniforms.uGiftTime.value<0) {
+        sleigh.surprise(surprise);
+        uniforms.uGiftTime.value=0;
+      }
     },
     mode(name) {
       if (!albumOpen) morph(name);
@@ -1351,7 +1548,13 @@ export function createParticles(container,motion,musicPosition) {
       albumOpen=open;
       morph(open ? "scatter" : container.closest(".page").dataset.mode);
     },
-    orient(x,y,scale,rotation=0) {
+    orient(x,y,scale,rotation=0,duo=false) {
+      liftTarget=duo ? .81*Math.min(1,Math.max(-1,y*1.4)) : 0;
+      if (albumOpen && !motion.matches) {
+        const album=document.getElementById("album");
+        album.style.setProperty("--tilt-x",(-y*11).toFixed(2)+"deg");
+        album.style.setProperty("--tilt-y",(x*15).toFixed(2)+"deg");
+      }
       targetTwist=rotation;
       if (!finger.hidden || (locked && performance.now()<until)) return;
       if (scale!==undefined) trace(x,y,true);

@@ -1,20 +1,22 @@
 import {AdditiveBlending, BufferGeometry, DynamicDrawUsage, InterleavedBuffer,
   InterleavedBufferAttribute, Points, ShaderMaterial, Vector2, Vector3} from "three";
 
+import {colorShader} from "./palette.js";
+
 const waveDelay=.80, launchGap=.10, airTime=1.25, fireworkTime=.86;
 export const unboxDuration=.34+3*waveDelay+3*launchGap+airTime+fireworkTime+.05;
 
-export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent}) {
+export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent,uHues,uTint}) {
   // All moving parts and falling presents share one point draw behind the main particles.
   const geometry=new BufferGeometry();
   // Up to three waves overlap while the sleigh is also dropping gifts.
   const buffer=new InterleavedBuffer(new Float32Array(24576*7),7).setUsage(DynamicDrawUsage);
   geometry.setAttribute("position",new InterleavedBufferAttribute(buffer,3,0));
   geometry.setAttribute("tint",new InterleavedBufferAttribute(buffer,4,3));
-  const uniforms={viewport:{value:new Vector2()},unit:{value:1},flightTime:{value:0},uAccent};
+  const uniforms={viewport:{value:new Vector2()},unit:{value:1},flightTime:{value:0},uAccent,uHues,uTint};
   const lights=new Points(geometry,new ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,blending:AdditiveBlending,
-    vertexShader:`
+    vertexShader:`${colorShader}
       uniform vec2 viewport;
       uniform float unit,flightTime,uAccent;
       attribute vec4 tint;
@@ -28,6 +30,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent})
         vec3 shine=position.z<0. ? tint.rgb*1.46 : vec3(1.,.94,.7);
         color=vec4(mix(tint.rgb,shine,flare*.46),tint.a*(.86+.24*wave));
         if(position.z<0.) color.a*=1.+.46*uAccent;
+        color.rgb=palette(color.rgb);
         gl_Position=vec4((position.xy/viewport*2.-1.)*vec2(1.,-1.),.999,1.);
         gl_PointSize=max(1.7,unit*abs(position.z)*(1.+1.4*flare));
       }`,
@@ -193,7 +196,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent})
     }
   }
   const bursts=[];
-  let sparkCount=56,flightStart=0;
+  let sparkCount=56,flightStart=0,surprise=false;
   function firework(m,t,i,radius,[red,green,blue]) {
     const flash=Math.max(0,1-5*t);
     if (flash>0) {
@@ -250,7 +253,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent})
         ctx.scale(px,px);
         parcel(t,i,wraps[i],px/s);
       } else {
-        firework(transform(),(age-airTime)/fireworkTime,i,Math.min(width*.14,height*.124)*size,wraps[i]);
+        firework(transform(),(age-airTime)/fireworkTime,i,Math.min(width*(surprise ? .35 : .14),height*(surprise ? .32 : .124))*size,wraps[i]);
       }
     }
   }
@@ -358,6 +361,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent})
   return {
     draw,
     fly(time) { flightStart=time; },
+    surprise(enabled) { surprise=enabled; },
     burst(x,y,stamp,index=Math.floor(Math.random()*paper.length)) {
       if (bursts.length>=3) bursts.shift();
       bursts.push({x,y,stamp,index});

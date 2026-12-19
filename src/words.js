@@ -34,7 +34,7 @@ export function sampleWords(text,attribute) {
   const widthPx=Math.max(maxX-minX+1,1),heightPx=Math.max(maxY-minY+1,1);
   const cx=(minX+maxX)/2,cy=(minY+maxY)/2;
   // Shuffle coverage uniformly, including narrow strokes in complex characters.
-  const count=Math.min(22200,Math.max(4700,pixels.length*.93));
+  const count=Math.min(22200,Math.max(7400,pixels.length*1.08));
   for(let i=0;i<attribute.count;i++) {
     if(i>=count || !pixels.length) {attribute.setXYZ(i,0,0,-1);continue}
     const index=pixels[Math.floor(((i*.61803398875)%1)*pixels.length)];

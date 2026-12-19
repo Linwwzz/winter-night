@@ -4,7 +4,7 @@ export function fingerContours({data,width:w,height:h},hand) {
   const unit=Math.max(span(0,9),span(5,17));
   if (unit<26) return;
   const step=Math.max(1,Math.round(unit*.015));
-  const points=Array(27).fill(null);
+  const points=Array(37).fill(null);
 
   // Check three parallel lines across each edge. The RGB change must agree
   // across the strip, regardless of skin colour or background brightness.
@@ -30,12 +30,12 @@ export function fingerContours({data,width:w,height:h},hand) {
     return offset;
   }
 
-  // Two cross-sections and one fingertip per finger. Reject unpaired sides
+  // Three cross-sections and one fingertip per finger. Reject unpaired sides
   // and implausible widths rather than filling occlusions with guessed points.
   for (let i=0;i<5;i++) {
     const base=1+4*i;
     const radius=unit*(i===0 ? .22 : i===4 ? .15 : .18);
-    for (const k of [0,2]) {
+    for (const k of [0,1,2]) {
       const a=hand[base+k], b=hand[base+k+1];
       const len=span(base+k,base+k+1);
       if (len<Math.max(4,unit*.08)) continue;
@@ -45,7 +45,7 @@ export function fingerContours({data,width:w,height:h},hand) {
       const right=edge(x,y,dy,-dx,radius*.2,radius);
       if (!left || !right || Math.abs(left-right)>.83*radius ||
           left+right<.62*radius || left+right>1.85*radius) continue;
-      const j=i*5+k;
+      const j=k===1 ? 27+2*i : i*5+k;
       points[j]={x:(x-left*dy)/w,y:(y+left*dx)/h};
       points[j+1]={x:(x+right*dy)/w,y:(y-right*dx)/h};
       if (k===2) {

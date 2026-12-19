@@ -6,17 +6,18 @@
 <meta name="theme-color" content="#04090c">
 <meta name="winter-wish" content="">
 <meta name="winter-media" content="">
+<meta name="winter-theme" content="">
 <meta name="description" content="用手势把一棵粒子圣诞树散开、聚成爱心，或翻看冬日照片。">
 <title>冬夜来信 · 粒子圣诞树</title>
 <script data-preview>if(location.protocol==="file:") location.replace("./冬夜来信-双击预览.html"+location.hash)</script>
 <link rel="icon" href="data:,">
-<link rel="preload" href="./app.js?v=stardust-14" as="script" fetchpriority="high">
+<link rel="preload" href="./app.js?v=stardust-15" as="script" fetchpriority="high">
 <script data-warm>
 if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.getUserMedia &&
     !new URLSearchParams(location.hash.slice(1)).has("wish") && !navigator.connection?.saveData &&
     !/2g/.test(navigator.connection?.effectiveType) && window.Worker && window.OffscreenCanvas && window.createImageBitmap) {
   try {
-    const worker=new Worker("./assets/hand-worker.js?v=stardust-14");
+    const worker=new Worker("./assets/hand-worker.js?v=stardust-15");
     window.winterHand=worker;
     worker.onerror=()=>{worker.terminate(); window.winterHand=null};
   } catch {}
@@ -178,7 +179,7 @@ h1 em { font-size:.96em; font-weight:400; letter-spacing:-.05em; color:#ffdfa9 }
 #lesson strong,#lesson span { display:block; font-size:14px; font-weight:500 }
 #lesson span { font-size:12px; color:#c3d0d2; margin:4px 0 }
 #lesson progress { width:100%; display:block; height:6px; accent-color:#f5cf87 }
-@keyframes show-guide { from { opacity:0; transform:translateY(8px) } }
+@keyframes show-guide { from { opacity:0; transform:translateY(4px) } }
 .gestures div,.gestures dt { display:flex; align-items:center; gap:7px }
 .gestures svg { width:26px; height:26px; stroke-width:1.65; color:#f3d496 }
 .gestures dt { color:#fff9e9 }
@@ -477,8 +478,85 @@ dialog p { margin:6px 0 18px }
   .switch-row { min-height:41px }
   #word-form { margin:8px 0 }
 }
+
+@property --accent { syntax:"<color>"; inherits:true; initial-value:#ffda91 }
+@property --mist { syntax:"<color>"; inherits:true; initial-value:transparent }
+@property --rose { syntax:"<color>"; inherits:true; initial-value:transparent }
+:root { --accent:#ffda91; --mist:transparent; --rose:transparent; transition:--accent .52s,--mist .68s,--rose .68s }
+.page:not([data-theme=classic]) h1 em,.page:not([data-theme=classic]) .wordmark .spark,.page:not([data-theme=classic]) .date { color:var(--accent) }
+.page:not([data-album=open]) .segments button[aria-pressed=true],#next-photo[aria-expanded=true] {
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent),white 43%),color-mix(in srgb,var(--accent),#995913 20%))
+}
+.scene { background:radial-gradient(ellipse at 56% 48%,var(--mist),transparent 70%) }
+.page[data-mode=gift] .field,.page[data-mode=heart] .field { background:radial-gradient(ellipse at 54% 49%,var(--rose),var(--mist) 46%,transparent 78%) }
+#preferences { width:min(462px,94vw); scrollbar-width:thin }
+#preferences fieldset { min-width:0; padding:0; margin:16px 0; border:0 }
+#preferences legend { padding:0; font-size:14px; margin-bottom:8px; color:#fff3db }
+#themes,#quality { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+#preferences fieldset label {
+  display:flex; align-items:center; justify-content:center; position:relative; gap:6px; cursor:pointer;
+  padding:8px 1px; border:1px solid #b5ddd02e; border-radius:8px; background:#04111480;
+  color:#c3d2d2; font-size:13px; min-height:39px; transition:background .2s,border-color .2s;
+}
+#preferences fieldset label:hover { background:#bed3dc0b }
+#preferences fieldset label:has(:checked) { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent); color:var(--accent) }
+#preferences fieldset label:has(:focus-visible) { outline:2px solid white; outline-offset:2px }
+#preferences fieldset input { position:absolute; inset:0; margin:0; opacity:0; cursor:pointer; width:100%; height:100% }
+#themes label::before { content:""; width:9px; height:9px; margin:0 8px; border-radius:50%; background:var(--leaf); box-shadow:-7px 0 var(--ruby),7px 0 var(--star) }
+#quality { grid-template-columns:repeat(4,minmax(0,1fr)) }
+#preferences .switch-row { min-height:44px }
+#preferences .cinema-row { padding-top:12px }
+@media (max-width:400px) {
+  #preferences fieldset label { font-size:12px; gap:4px }
+  #themes label::before { width:7px; height:7px; margin:0 6px; box-shadow:-5px 0 var(--ruby),5px 0 var(--star) }
+}
+@media (max-width:345px) {
+  #preferences fieldset label { font-size:11px }
+}
+
+.album[data-grains] figure { background:transparent }
+.album[data-grains] img { opacity:var(--clarity,1) }
+.album:not([data-flight]) {
+  transform:perspective(1100px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg));
+  transition:transform .16s ease-out;
+}
+
+.guide #more-gestures { min-height:25px; padding:0 7px; background:#e4b45f16; border-radius:25px; font-size:inherit; margin-left:4px }
+#tricks { width:min(500px,94vw); background:linear-gradient(143deg,#102f2c,#071119); scrollbar-width:thin }
+#tricks h2 { color:var(--accent) }
+#tricks p { margin:12px 0 0 }
+#tricks dl { margin:14px 0; font-size:14px; line-height:1.6 }
+#tricks dl div { display:grid; grid-template-columns:5em auto; padding:10px 0; border-top:1px solid #fff1 }
+#tricks dt { color:var(--accent) }
+#tricks dd { margin:0; text-wrap:pretty }
+@media(max-width:375px),(max-height:530px) {
+  #tricks dl { font-size:13px } #tricks dl div { padding:7px 0 }
+  .guide #more-gestures { margin-left:0; min-height:21px }
+}
+
+#stationery .gift-note { color:#e4cda5; font-size:12px; margin:-4px 0 4px; line-height:1.55 }
+#keepsake {
+  position:absolute; left:50%; top:50%; pointer-events:none; max-width:min(29vw,38vh); max-height:min(30vh,30vw);
+  border:2px solid #fff2c3; outline:2px solid #ac6529; outline-offset:1px; border-radius:9px;
+  box-shadow:0 0 0 6px #ffdd98,0 12px 32px #220312aa,0 0 48px #ff9b6f87; animation:unwrap .78s both
+}
+@keyframes unwrap { from { opacity:0; filter:brightness(2.9) } to { opacity:1; filter:brightness(1) } }
+.page[data-ending] .heart-photos { opacity:0; pointer-events:none }
+.page[data-ending] .heart-photos button { pointer-events:none }
+.page[data-ending] h1 em::after { content:" ♥"; font-size:.55em; color:#ff85a5 }
+.page[data-surprise=name] .intro { opacity:0 }
+.page[data-surprise=orb] .heart-photos { opacity:.08 }
+.page[data-surprise=orb] .scene::after {
+  content:""; position:absolute; inset:0; pointer-events:none; background:radial-gradient(circle at 50% 46.4%,#ffefae50,transparent 19%);
+}
+@media(max-aspect-ratio:11/10) {
+  #keepsake { max-width:45vw; max-height:min(21vh,44vw) }
+  .page[data-ending] h1 { font-size:clamp(25px,min(10.6vw,6.8vh),70px) }
+}
+.page[data-recording] #keepsake { max-width:min(24dvh,42vw); max-height:min(21dvh,38vw) }
+@media(max-height:530px) { #stationery .gift-note { display:none } }
 </style>
-<script defer fetchpriority="high" src="./app.js?v=stardust-14" onerror="document.getElementById('retry').hidden=false"></script>
+<script defer fetchpriority="high" src="./app.js?v=stardust-15" onerror="document.getElementById('retry').hidden=false"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -537,6 +615,35 @@ dialog p { margin:6px 0 18px }
       ctx.fillRect(x,y,.6+r,.6+r);
       if(r>.966){ctx.globalAlpha=.44;ctx.fillRect(x-2,y,6,1);ctx.fillRect(x,y-2,1,6)}
     }
+    // Put the first snow and shooting star on screen before the 3D bundle.
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const night=document.createElement("canvas");
+      night.width=w;night.height=h;
+      night.getContext("2d").drawImage(canvas,0,0);
+      let last=0;
+      function drift(now) {
+        if (!canvas.isConnected) return;
+        requestAnimationFrame(drift);
+        if (now-last<32) return;
+        last=now;
+        ctx.globalAlpha=1;
+        ctx.clearRect(0,0,w,h);
+        ctx.drawImage(night,0,0);
+        ctx.fillStyle="#fbf5d8";
+        for(let i=0;i<96;i++) {
+          const d=(i*.754877)%1,r=1+d*1.9;
+          ctx.globalAlpha=.18+.55*d;
+          ctx.fillRect((i*.618%1)*w+14*Math.sin(d*41+now*.001),((i*.4447)%1*h+now*(.024+.063*d))%h,r,r);
+        }
+        const t=now*.00042%1;
+        for(let i=0;i<53;i++){
+          const u=t-.0017*i;
+          ctx.globalAlpha=.87*(1-i/53)**2;
+          ctx.fillRect(w*(1-1.16*u),h*(.05+.70*u),i ? 3 : 5,i ? 1.6 : 4);
+        }
+      }
+      requestAnimationFrame(drift);
+    }
     const queue=e=>{
       const control=e.target.closest("button");
       if (control) window.winterChoice=control;
@@ -586,6 +693,7 @@ dialog p { margin:6px 0 18px }
     <div class="scene">
       <div id="field" class="field" role="img" aria-label="由发光粒子组成的圣诞树"></div>
       <div id="heart-photos" class="heart-photos"></div>
+      <img id="keepsake" alt="贺卡照片" hidden>
       <i id="finger" aria-hidden="true" hidden></i>
     </div>
     <section id="album" class="album" aria-label="冬日相册" hidden>
@@ -624,7 +732,9 @@ dialog p { margin:6px 0 18px }
       <div><dt><svg aria-hidden="true"><use href="#hand-pinch"/></svg>拇食指捏合</dt><dd>翻照片</dd></div>
       <div><dt><svg aria-hidden="true"><use href="#hand-v"/></svg>剪刀手</dt><dd>关闭相册</dd></div>
     </dl>
-    <div class="pair-note"><svg aria-hidden="true"><use href="#heart-icon"/></svg>双手比心点亮爱心<span>·</span>两手拉开或倾斜可缩放、旋转</div>
+    <div class="pair-note"><svg aria-hidden="true"><use href="#heart-icon"/></svg>双手比心<span>·</span>拉伸缩放，倾斜旋转
+      <button id="more-gestures" aria-haspopup="dialog">更多玩法 ›</button>
+    </div>
     <div class="guide-actions">
       <span id="guide-note">食指指向照片球，亮起后捏合打开</span>
       <button id="calibrate" title="开启摄像头并校准手势">校准手势</button>
@@ -645,11 +755,40 @@ dialog p { margin:6px 0 18px }
   <span role="status"></span>
   <button id="cancel-record" class="outline">取消录制</button>
 </div>
+<dialog id="tricks" aria-labelledby="tricks-title">
+  <header>
+    <h2 id="tricks-title">用手点亮冬夜</h2>
+    <button class="icon-button" id="close-tricks" aria-label="关闭玩法"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
+  </header>
+  <p>让两只手都出现在镜头里，掌心朝向镜头。普通拉伸可以缩放，双手一起抬高或倾斜可以移动、旋转。</p>
+  <dl>
+    <div><dt>双手比心</dt><dd>指尖和拇指分别相接，等粉色流星落下来。</dd></div>
+    <div><dt>快速拉开</dt><dd>从中间往两侧分开，星光在眼前炸开。</dd></div>
+    <div><dt>慢慢合拢</dt><dd>用一秒左右把距离缩到一半，聚成星球。</dd></div>
+    <div><dt>托起爱心</dt><dd>两手捧成碗状，等小爱心出现，再快速上托放烟花。</dd></div>
+    <div><dt>挥动手掌</dt><dd>张开五指，向左或右快挥，带起一阵星尘。</dd></div>
+    <div><dt>食指作画</dt><dd>在树上划过点亮树枝，画圆留光环，画心点亮爱心。回到起点完成图形。</dd></div>
+  </dl>
+  <p>也可以在夜空按住鼠标或用手指画圈、画心。先在设置里打开「指尖光轨」。</p>
+</dialog>
 <dialog id="preferences" aria-labelledby="settings-title">
   <header>
     <h2 id="settings-title">场景设置</h2>
     <button class="icon-button" id="close-settings" aria-label="关闭设置"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
   </header>
+  <fieldset class="swatches">
+    <legend>夜色主题</legend>
+    <div id="themes"></div>
+  </fieldset>
+  <fieldset class="quality">
+    <legend>画质</legend>
+    <div id="quality">
+      <label><input type="radio" name="quality" value="auto" checked>自动模式</label>
+      <label><input type="radio" name="quality" value="ultra">极致画质</label>
+      <label><input type="radio" name="quality" value="sharp">高清画质</label>
+      <label><input type="radio" name="quality" value="smooth">流畅模式</label>
+    </div>
+  </fieldset>
   <form id="word-form">
     <label for="particle-text">粒子文字</label>
     <div class="word-row">
@@ -669,6 +808,7 @@ dialog p { margin:6px 0 18px }
     <button class="icon-button" id="cancel-wish" aria-label="关闭贺卡"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
   </header>
   <form id="wish-form" autocomplete="off">
+    <p class="gift-note">礼盒打开后，照片依次出现。第一张会留在最后的爱心里。</p>
     <label>送给<input id="to" maxlength="10" placeholder="收信人的名字（选填）"></label>
     <label>祝福<input id="greeting" maxlength="24" placeholder="愿你岁岁平安，心中常有星光。"></label>
     <div class="media-row">

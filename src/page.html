@@ -6,24 +6,25 @@
 <meta name="theme-color" content="#04090c">
 <meta name="winter-wish" content="">
 <meta name="winter-media" content="">
+<meta name="winter-theme" content="">
 <meta name="description" content="用手势把一棵粒子圣诞树散开、聚成爱心，或翻看冬日照片。">
 <title>冬夜来信 · 粒子圣诞树</title>
 <script data-preview>if(location.protocol==="file:") location.replace("./冬夜来信-双击预览.html"+location.hash)</script>
 <link rel="icon" href="data:,">
-<link rel="preload" href="./app.js?v=stardust-14" as="script" fetchpriority="high">
+<link rel="preload" href="./app.js?v=stardust-15" as="script" fetchpriority="high">
 <script data-warm>
 if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.getUserMedia &&
     !new URLSearchParams(location.hash.slice(1)).has("wish") && !navigator.connection?.saveData &&
     !/2g/.test(navigator.connection?.effectiveType) && window.Worker && window.OffscreenCanvas && window.createImageBitmap) {
   try {
-    const worker=new Worker("./assets/hand-worker.js?v=stardust-14");
+    const worker=new Worker("./assets/hand-worker.js?v=stardust-15");
     window.winterHand=worker;
     worker.onerror=()=>{worker.terminate(); window.winterHand=null};
   } catch {}
 }
 </script>
 <!-- screen -->
-<script defer fetchpriority="high" src="./app.js?v=stardust-14" onerror="document.getElementById('retry').hidden=false"></script>
+<script defer fetchpriority="high" src="./app.js?v=stardust-15" onerror="document.getElementById('retry').hidden=false"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -82,6 +83,35 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
       ctx.fillRect(x,y,.6+r,.6+r);
       if(r>.966){ctx.globalAlpha=.44;ctx.fillRect(x-2,y,6,1);ctx.fillRect(x,y-2,1,6)}
     }
+    // Put the first snow and shooting star on screen before the 3D bundle.
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const night=document.createElement("canvas");
+      night.width=w;night.height=h;
+      night.getContext("2d").drawImage(canvas,0,0);
+      let last=0;
+      function drift(now) {
+        if (!canvas.isConnected) return;
+        requestAnimationFrame(drift);
+        if (now-last<32) return;
+        last=now;
+        ctx.globalAlpha=1;
+        ctx.clearRect(0,0,w,h);
+        ctx.drawImage(night,0,0);
+        ctx.fillStyle="#fbf5d8";
+        for(let i=0;i<96;i++) {
+          const d=(i*.754877)%1,r=1+d*1.9;
+          ctx.globalAlpha=.18+.55*d;
+          ctx.fillRect((i*.618%1)*w+14*Math.sin(d*41+now*.001),((i*.4447)%1*h+now*(.024+.063*d))%h,r,r);
+        }
+        const t=now*.00042%1;
+        for(let i=0;i<53;i++){
+          const u=t-.0017*i;
+          ctx.globalAlpha=.87*(1-i/53)**2;
+          ctx.fillRect(w*(1-1.16*u),h*(.05+.70*u),i ? 3 : 5,i ? 1.6 : 4);
+        }
+      }
+      requestAnimationFrame(drift);
+    }
     const queue=e=>{
       const control=e.target.closest("button");
       if (control) window.winterChoice=control;
@@ -131,6 +161,7 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
     <div class="scene">
       <div id="field" class="field" role="img" aria-label="由发光粒子组成的圣诞树"></div>
       <div id="heart-photos" class="heart-photos"></div>
+      <img id="keepsake" alt="贺卡照片" hidden>
       <i id="finger" aria-hidden="true" hidden></i>
     </div>
     <section id="album" class="album" aria-label="冬日相册" hidden>
@@ -169,7 +200,9 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
       <div><dt><svg aria-hidden="true"><use href="#hand-pinch"/></svg>拇食指捏合</dt><dd>翻照片</dd></div>
       <div><dt><svg aria-hidden="true"><use href="#hand-v"/></svg>剪刀手</dt><dd>关闭相册</dd></div>
     </dl>
-    <div class="pair-note"><svg aria-hidden="true"><use href="#heart-icon"/></svg>双手比心点亮爱心<span>·</span>两手拉开或倾斜可缩放、旋转</div>
+    <div class="pair-note"><svg aria-hidden="true"><use href="#heart-icon"/></svg>双手比心<span>·</span>拉伸缩放，倾斜旋转
+      <button id="more-gestures" aria-haspopup="dialog">更多玩法 ›</button>
+    </div>
     <div class="guide-actions">
       <span id="guide-note">食指指向照片球，亮起后捏合打开</span>
       <button id="calibrate" title="开启摄像头并校准手势">校准手势</button>
@@ -190,11 +223,40 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
   <span role="status"></span>
   <button id="cancel-record" class="outline">取消录制</button>
 </div>
+<dialog id="tricks" aria-labelledby="tricks-title">
+  <header>
+    <h2 id="tricks-title">用手点亮冬夜</h2>
+    <button class="icon-button" id="close-tricks" aria-label="关闭玩法"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
+  </header>
+  <p>让两只手都出现在镜头里，掌心朝向镜头。普通拉伸可以缩放，双手一起抬高或倾斜可以移动、旋转。</p>
+  <dl>
+    <div><dt>双手比心</dt><dd>指尖和拇指分别相接，等粉色流星落下来。</dd></div>
+    <div><dt>快速拉开</dt><dd>从中间往两侧分开，星光在眼前炸开。</dd></div>
+    <div><dt>慢慢合拢</dt><dd>用一秒左右把距离缩到一半，聚成星球。</dd></div>
+    <div><dt>托起爱心</dt><dd>两手捧成碗状，等小爱心出现，再快速上托放烟花。</dd></div>
+    <div><dt>挥动手掌</dt><dd>张开五指，向左或右快挥，带起一阵星尘。</dd></div>
+    <div><dt>食指作画</dt><dd>在树上划过点亮树枝，画圆留光环，画心点亮爱心。回到起点完成图形。</dd></div>
+  </dl>
+  <p>也可以在夜空按住鼠标或用手指画圈、画心。先在设置里打开「指尖光轨」。</p>
+</dialog>
 <dialog id="preferences" aria-labelledby="settings-title">
   <header>
     <h2 id="settings-title">场景设置</h2>
     <button class="icon-button" id="close-settings" aria-label="关闭设置"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
   </header>
+  <fieldset class="swatches">
+    <legend>夜色主题</legend>
+    <div id="themes"></div>
+  </fieldset>
+  <fieldset class="quality">
+    <legend>画质</legend>
+    <div id="quality">
+      <label><input type="radio" name="quality" value="auto" checked>自动模式</label>
+      <label><input type="radio" name="quality" value="ultra">极致画质</label>
+      <label><input type="radio" name="quality" value="sharp">高清画质</label>
+      <label><input type="radio" name="quality" value="smooth">流畅模式</label>
+    </div>
+  </fieldset>
   <form id="word-form">
     <label for="particle-text">粒子文字</label>
     <div class="word-row">
@@ -214,6 +276,7 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
     <button class="icon-button" id="cancel-wish" aria-label="关闭贺卡"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
   </header>
   <form id="wish-form" autocomplete="off">
+    <p class="gift-note">礼盒打开后，照片依次出现。第一张会留在最后的爱心里。</p>
     <label>送给<input id="to" maxlength="10" placeholder="收信人的名字（选填）"></label>
     <label>祝福<input id="greeting" maxlength="24" placeholder="愿你岁岁平安，心中常有星光。"></label>
     <div class="media-row">

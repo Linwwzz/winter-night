@@ -1,4 +1,5 @@
 import thumbnails from "./thumbs.js";
+import {palettes} from "./palette.js";
 import {bindEditor} from "./album.js";
 import {createParticles} from "./particles.js";
 import {bindCamera} from "./camera.js";
@@ -61,6 +62,15 @@ document.addEventListener("fullscreenchange",()=>{
 
 let photos=photoAssets, library=photoAssets, photoIndex=-1, particles;
 let story,recording,hideTimer;
+const keepsake=$("keepsake");
+function clearFinale() {
+  if (!keepsake.hidden) {
+    keepsake.hidden=true;
+    keepsake.removeAttribute("src");
+    delete page.dataset.ending;
+  }
+  particles?.magic.orb(false);
+}
 let selectedOrb, flight, turn, frameId, pendingIndex, swipe;
 // Keep the full particle show on desktop, including embedded browser windows.
 const reduced=matchMedia("(prefers-reduced-motion: reduce) and (pointer: coarse) and (hover: none)");
@@ -86,7 +96,13 @@ function updateHeartPhotos() {
 
 updateHeartPhotos();
 try {
-  particles=createParticles(field,reduced,musicPosition);
+  particles=createParticles(field,reduced,musicPosition,action=>{
+    stopDemo();
+    if (action==="drawHeart") {
+      chooseMode("heart");
+      particles.meteors();
+    }
+  });
 } catch (error) {
   document.getElementById("arrival")?.remove();
   delete page.dataset.opening;
@@ -96,10 +112,13 @@ try {
 }
 
 function chooseMode(mode) {
+  clearFinale();
   closeAlbum();
+  particles?.globe(false);
+  delete page.dataset.planet;
+  field.setAttribute("aria-label",names[mode]);
   if (!particles || page.dataset.mode===mode) return;
   page.dataset.mode=mode;
-  field.setAttribute("aria-label",names[mode]);
   document.querySelectorAll(".segments button").forEach(button=>{
     button.setAttribute("aria-pressed",String(button.dataset.mode===mode));
   });
@@ -116,6 +135,45 @@ try {
 function save(key,value) {
   try { localStorage.setItem("winter-"+key,value); } catch {}
 }
+for (const [id,[name,primary,leaf,star]] of Object.entries(palettes)) {
+  const label=document.createElement("label");
+  const input=document.createElement("input");
+  input.type="radio";
+  input.name="theme";
+  input.value=id;
+  input.checked=id==="classic";
+  label.style.cssText="--ruby:"+primary+";--leaf:"+leaf+";--star:"+star;
+  label.append(input,name);
+  $("themes").append(label);
+}
+for (const group of [$("themes"),$("quality")]) {
+  const inputs=Array.from(group.querySelectorAll("input"));
+  const key=inputs[0].name;
+  let selected;
+  try { selected=inputs.find(i=>i.value===localStorage.getItem("winter-"+key)); } catch {}
+  if (key==="theme") {
+    const present=document.querySelector('meta[name="winter-theme"]')?.content;
+    selected=inputs.find(i=>i.value===present) || selected;
+  }
+  function apply(input) {
+    input.checked=true;
+    const name=input.value;
+    if (key==="theme") {
+      const [,primary,leaf,star]=palettes[name];
+      const style=document.documentElement.style;
+      style.setProperty("--accent",star);
+      style.setProperty("--mist",name==="classic" ? "#00000000" : leaf+"38");
+      style.setProperty("--rose",name==="classic" ? "#00000000" : primary+"48");
+      page.dataset.theme=name;
+    }
+    if (particles) {
+      particles.options[key]=name;
+      if (key==="quality") particles.resize(true);
+    }
+  }
+  apply(selected || inputs.find(i=>i.checked));
+  group.onchange=e=>{apply(e.target);save(key,e.target.value);};
+}
 for (const key of settingsKeys) {
   const control=$(key+"-switch");
   try { control.checked=localStorage.getItem("winter-"+key)!=="off"; } catch {}
@@ -129,8 +187,14 @@ $("settings").onclick=()=>{
   if (!$("lesson").hidden) $("end-lesson").click();
   wordInput.value=words;
   preferences.showModal();
+  preferences.scrollTop=0;
 };
 $("close-settings").onclick=()=>preferences.close();
+$("more-gestures").onclick=()=>{
+  stopDemo();
+  $("tricks").showModal();
+};
+$("close-tricks").onclick=()=>$("tricks").close();
 function lightWords() {
   particles.write(words);
   names.text="粒子文字 · "+words;
@@ -175,9 +239,14 @@ function measureFrame() {
   if (!flight) return;
   album.removeAttribute("data-flight");
   flight.full=album.getBoundingClientRect();
+  flight.image=photo.getBoundingClientRect();
   album.setAttribute("data-flight","");
 }
-photo.addEventListener("load",measureFrame);
+photo.addEventListener("load",()=>{
+  measureFrame();
+  if (flight?.open && !album.hasAttribute("data-grains") && flight.progress<.23)
+    particles?.lightPhoto.play(photo,flight.image,flight.source);
+});
 addEventListener("resize",measureFrame);
 
 // Before the first 3D frame the orbs have no screen position yet.
@@ -190,8 +259,10 @@ function flyPhoto(open,source) {
   cancelAnimationFrame(frameId);
   const start=open ? 0 : (flight?.progress ?? 1);
   let previous=performance.now();
-  flight={open,progress:start};
+  flight={open,progress:start,source};
   measureFrame();
+  const sample=open ? selectedOrb?.firstElementChild : photo;
+  particles?.lightPhoto.play(sample?.naturalWidth ? sample : photo,flight.image,open ? source : ()=>photoBounds(selectedOrb),!open);
   function draw(now) {
     // Image decoding or a slow first frame must not skip the visible round stage.
     const dt=open && !photo.complete ? 0 : Math.max(0,Math.min(50,now-previous));
@@ -314,7 +385,8 @@ function displayPhoto(item,index) {
 }
 
 const nextIndex=()=>((pendingIndex??photoIndex)+1)%photos.length;
-function showNextPhoto(index=nextIndex(),direction=1) {
+function showNextPhoto(index=nextIndex(),direction=1,sourceBall) {
+  clearFinale();
   const opening=album.hidden || flight?.open===false || photoIndex<0;
   const orb=orbs.children[index];
   const angle=stopTurn();
@@ -330,7 +402,7 @@ function showNextPhoto(index=nextIndex(),direction=1) {
     $("photo-count").textContent=`${index+1} / ${photos.length}`;
   }
   if (opening) {
-    const source=photoBounds(orb);
+    const source=sourceBall || photoBounds(orb);
     page.dataset.album="open";
     orbs.inert=true;
     particles?.album(true);
@@ -341,6 +413,7 @@ function showNextPhoto(index=nextIndex(),direction=1) {
   } else if (index===photoIndex) {
     straighten(angle);
   } else if (reduced.matches || flight) {
+    particles?.lightPhoto.clear();
     display();
   } else {
     // Fetch during the turn, then swap the picture and caption together edge-on.
@@ -351,6 +424,8 @@ function showNextPhoto(index=nextIndex(),direction=1) {
     turn.onfinish=()=>{
       turn.cancel();
       display();
+      const rect=photo.getBoundingClientRect();
+      particles?.lightPhoto.play(orb?.firstElementChild || item.image || photo,rect,rect,false,direction);
       straighten(tilt(90*direction));
     };
   }
@@ -367,6 +442,8 @@ nextButton.addEventListener("click",()=>{
 function closeAlbum(restoreFocus=false) {
   if (album.hidden || flight?.open===false) return;
   const angle=stopTurn();
+  album.style.removeProperty("--tilt-x");
+  album.style.removeProperty("--tilt-y");
   particles?.album(false);
   // Keep the camera clear of the returning frame, but enable the mode controls immediately.
   page.dataset.album="closing";
@@ -519,7 +596,17 @@ const hands=bindCamera({
   onGesture(state) {
     if (document.querySelector("dialog[open]")) return;
     stopDemo();
-    if (state==="close") closeAlbum();
+    if (state==="planet" || state==="explode") {
+      if (page.dataset.album) return;
+      chooseMode("scatter");
+      if (state==="planet") {
+        particles?.globe(true);
+        page.dataset.planet="";
+        field.setAttribute("aria-label","双手聚成的发光星球");
+      } else particles?.explode();
+    }
+    else if (state==="toss") return;
+    else if (state==="close") closeAlbum();
     else if (state==="photo") showNextPhoto(particles?.aimed);
     else if (state==="unbox") particles?.openGift();
     else if (state==="pair") {
@@ -528,7 +615,15 @@ const hands=bindCamera({
     }
     else chooseMode(state);
   },
-  orient:(x,y,zoom,twist)=>particles?.orient(x,y,zoom,twist),
+  onPair(pair,action) {
+    if (document.querySelector("dialog[open]") || page.dataset.album) return;
+    particles?.magic.pair(pair,action);
+    if (action==="hold") stopDemo();
+  },
+  sweep(direction,y) {
+    if (!document.querySelector("dialog[open]") && !page.dataset.album) particles?.magic.sweep(direction,y);
+  },
+  orient:(...args)=>particles?.orient(...args),
   aim(tip,reset) {
     const previous=particles?.aimed;
     const selected=particles?.aim(document.querySelector("dialog[open]") ? null : tip,reset);
@@ -619,6 +714,10 @@ function skipOpening() {
 $("skip").onclick=skipOpening;
 field.addEventListener("pointerdown",skipOpening);
 function stopDemo() {
+  if (page.hasAttribute("data-surprise")) {
+    particles.magic.orb(false);
+    delete page.dataset.surprise;
+  }
   finishOpening();
   pauseDemo();
   remaining=undefined;
@@ -673,6 +772,7 @@ function showStory(data,video=false) {
     flight=undefined;
     stopTurn();
     selectOrb(null);
+    particles.lightPhoto.clear();
     album.hidden=true;
     album.removeAttribute("data-flight");
     orbs.inert=false;
@@ -685,15 +785,41 @@ function showStory(data,video=false) {
   photoIndex=-1;
   updateHeartPhotos();
   musicPosition?.select(story.music);
+  // Schedule the story in beats of the built-in arrangement. A personal
+  // recording supplies its own live energy for the particles.
+  const beat=60000/105;
   const steps=[
-    [620,lightTree],
-    [2490,()=>{chooseMode("gift");particles.openGift();}],
-    [1340,revealWish],
-    ...photos.map((_,index)=>[index ? 2040 : 4780,()=>showNextPhoto(index)]),
-    [2120,()=>chooseMode("heart")],
-    [1130,()=>particles.meteors()],
-    [3220,()=>{stopDemo();recording?.finish();}]
-  ];
+    [1,()=>{lightTree();prefetchSample(photos[0]);}],
+    [4,()=>{chooseMode("gift");page.dataset.surprise="gift";particles.openGift(true);}],
+    [3,revealWish],
+    [6,()=>{
+      page.dataset.surprise="orb";
+      if (!reduced.matches) particles.magic.orb(true);
+    }],
+    ...photos.map((_,index)=>[index ? 4 : 2,()=>{
+      const bounds=field.getBoundingClientRect();
+      const d=.16*Math.min(bounds.width,bounds.height);
+      const source=!index && !reduced.matches ? new DOMRect(bounds.x+(bounds.width-d)/2,bounds.y+bounds.height*.464-d/2,d,d) : null;
+      showNextPhoto(index,1,source);
+      page.dataset.surprise="gallery";
+    }]),
+    [4,()=>{
+      const name=story.to || "圣诞快乐";
+      particles.write(name);
+      names.text="粒子文字 · "+name;
+      chooseMode("text");
+      page.dataset.surprise="name";
+    }],
+    [5,()=>{chooseMode("heart");page.dataset.surprise="heart";}],
+    [2,()=>{
+      particles.meteors();
+      const item=photos[0];
+      keepsake.src=item.image?.currentSrc || item.preview?.data || item.src;
+      keepsake.hidden=false;
+      page.dataset.ending="";
+    }],
+    [5,()=>{stopDemo();recording?.finish();}]
+  ].map(([beats,fn])=>[Math.round(beat*beats),fn]);
   if (video) {
     particles.reset();
     const duration=steps.reduce((sum,[delay])=>sum+delay,0);

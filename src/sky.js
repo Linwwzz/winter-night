@@ -1,5 +1,7 @@
 import {AdditiveBlending,BufferAttribute,BufferGeometry,DoubleSide,Mesh,Points,ShaderMaterial} from "three";
 
+import {colorShader} from "./palette.js";
+
 // Two folded translucent curtains. Their varying height and colour are computed
 // on the vertices so we don't run a noise shader over every pixel of the screen.
 export function addSky(scene,uniforms) {
@@ -25,7 +27,7 @@ export function addSky(scene,uniforms) {
     scene.add(mesh);
     return mesh;
   }
-  const curtain=layer(bands,`
+  const curtain=layer(bands,`${colorShader}
     uniform float uTime,uSky,uFilm,uAlbum,uAccent,uSkyQuality;
     uniform vec2 uLook;
     uniform vec4 uMix;
@@ -47,6 +49,8 @@ export function addSky(scene,uniforms) {
       vec3 hue=mix(mint,ice,.5+.48*cos(4.*x+t+side));
       hue=mix(hue,lilac,smoothstep(.29,.90,y)*.86+side*.12);
       hue=mix(hue,vec3(.85,.11,.48),uMix.z*.52);
+      vec3 colored=mix(uHues[1],uHues[0],.5+.5*cos(4.*x+t+side));
+      hue=mix(hue,mix(colored,uHues[2],.42*y),uTint);
       float light=smoothstep(.0,.23,y)*pow(1.-y,2.1)*rays;
       float bright=mix(1.45,.64,smoothstep(5.,11.8,uFilm));
       shade=vec4(hue,light*bright*uSky*(1.-.68*uAlbum)*(.64+.36*uSkyQuality)
@@ -56,7 +60,7 @@ export function addSky(scene,uniforms) {
   const field=[];
   for (let i=0;i<880;i++) field.push((i*.61803399)%1,(i*.754877666)%1,(i*.569840296)%1);
   for (let i=0;i<3;i++) for(let j=0;j<138;j++)field.push(j/138,i,2);
-  const stars=layer(field,`
+  const stars=layer(field,`${colorShader}
     uniform float uTime,uFilm,uResolution,uSky,uStretch,uSweep,uSkyQuality;
     uniform vec2 uLook;
     varying vec4 shade;
@@ -92,6 +96,7 @@ export function addSky(scene,uniforms) {
         shade=vec4(mix(vec3(1.,.6,.18),vec3(.64,.86,1.),step(.5,i)),light*uSky*uSweep*(first ? 1.4 : .83));
         gl_PointSize=uResolution*size*(first ? 1.5 : 1.)*(glint>0. ? 36. : 1.2+5.3*(1.-tail)+fuzz);
       }
+      shade.rgb=palette(shade.rgb);
     }`,`
     varying vec4 shade; varying float glint;
     void main(){
