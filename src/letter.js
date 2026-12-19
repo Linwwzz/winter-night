@@ -153,9 +153,52 @@ async function song(file) {
   return data;
 }
 
-const recordFormat=window.MediaRecorder?.isTypeSupported && HTMLCanvasElement.prototype.captureStream &&
+let recordFormat=window.MediaRecorder?.isTypeSupported && HTMLCanvasElement.prototype.captureStream &&
   ["video/mp4;codecs=avc1.42E01F,mp4a.40.2","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/mp4","video/webm"]
     .find(type=>MediaRecorder.isTypeSupported(type));
+
+// Some encoders return a playable audio stream even when all canvas frames
+// were dropped. The opening tree and the open box must also look different.
+function hasRecording(file,duration) {
+  return new Promise(resolve=>{
+    const video=document.createElement("video"),url=URL.createObjectURL(file);
+    const timer=setTimeout(()=>finish(false),8000);
+    function finish(ok) {
+      clearTimeout(timer);
+      video.onerror=video.onloadeddata=video.onseeked=null;
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(url);
+      resolve(ok);
+    }
+    video.muted=video.playsInline=true;
+    video.preload="auto";
+    video.onerror=()=>finish(false);
+    video.onloadeddata=()=>{
+      if (!video.videoWidth || !video.videoHeight) return finish(false);
+      if (video.duration>0 && video.duration*1000<duration-1100) return finish(false);
+      // Streaming WebM may have no seek table. Keep its decoded first frame.
+      if (!Number.isFinite(video.duration) || video.duration<10 ||
+          !video.seekable.length || video.seekable.end(0)<8) return finish(true);
+      const sample=document.createElement("canvas");
+      sample.width=12;
+      sample.height=20;
+      const times=[.7,2.4,7];
+      let last;
+      video.onseeked=()=>{
+        try {
+          sample.getContext("2d").drawImage(video,0,0,12,20);
+          const frame=sample.toDataURL();
+          if (last===frame || !times.length) return finish(last!==frame);
+          last=frame;
+          video.currentTime=times.shift();
+        } catch { finish(false); }
+      };
+      video.currentTime=times.shift();
+    };
+    video.src=url;
+  });
+}
 
 export function recordStory(particles,music,card,duration,complete) {
   const panel=$("recording"),page=document.querySelector(".page");
@@ -172,23 +215,34 @@ export function recordStory(particles,music,card,duration,complete) {
     ending=true;
     particles.capture();
     document.removeEventListener("visibilitychange",hide);
-    function dispose() {
+    async function dispose() {
       if (done) return;
       done=true;
       stream?.getTracks().forEach(track=>track.stop());
       sound?.close();
+      if (!message && chunks.length) {
+        const mp4=recordFormat.startsWith("video/mp4");
+        const file=new Blob(chunks,{type:mp4 ? "video/mp4" : "video/webm"});
+        panel.querySelector("span").textContent="正在检查视频画面…";
+        $("cancel-record").hidden=true;
+        if (await hasRecording(file,duration).catch(()=>false)) {
+          download(file,"冬夜来信-圣诞贺卡."+(mp4 ? "mp4" : "webm"));
+          message="竖屏视频已生成"+(sound ? "。" : "，本次为静音视频。");
+        } else {
+          const alternative="video/webm;codecs=vp8,opus";
+          if (mp4 && MediaRecorder.isTypeSupported(alternative)) {
+            recordFormat=alternative;
+            message="未录到完整画面。再次导出将改用 WebM。";
+          } else message="未录到完整画面，请重试或选择「导出贺卡」。";
+        }
+        $("cancel-record").hidden=false;
+      }
       panel.hidden=true;
       $("cancel-record").onclick=null;
       canvas.remove();
       page.inert=false;
       delete page.dataset.recording;
       particles.resize();
-      if (!message && chunks.length) {
-        const mp4=recordFormat.startsWith("video/mp4");
-        const file=new Blob(chunks,{type:mp4 ? "video/mp4" : "video/webm"});
-        download(file,"冬夜来信-圣诞贺卡."+(mp4 ? "mp4" : "webm"));
-        message="竖屏视频已生成"+(sound ? "。" : "，本次为静音视频。");
-      }
       complete(message || "录制未完成，请重试。");
     }
     if (recorder && recorder.state!=="inactive") {
@@ -331,7 +385,7 @@ export function bindLetter({snapshot,pause,resume,preview,library,muted}) {
   $("save-card").onclick=async()=>{
     busy(true);
     try {
-      const source=template || await fetch("./冬夜来信-双击预览.html?v=stardust-15").then(r=>r.text());
+      const source=template || await fetch("./冬夜来信-双击预览.html?v=stardust-15.1").then(r=>r.text());
       const data=new URLSearchParams(read()).toString().replaceAll("&","&amp;");
       const files=(photos.length || music) ? encodeURIComponent(JSON.stringify({photos,music})) : "";
       const first=/<meta name="winter-wish" content="[^"]*">/,second=/<meta name="winter-media" content="[^"]*">/;

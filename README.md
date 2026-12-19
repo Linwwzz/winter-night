@@ -1,6 +1,6 @@
 # 冬夜来信
 
-[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=stardust-15) · [重看雪夜开场](https://linwwzz.github.io/winter-night/?v=stardust-15#intro) · [直接看树](https://linwwzz.github.io/winter-night/?v=stardust-15#tree) · [看爱心转场](https://linwwzz.github.io/winter-night/?v=stardust-15#heart-demo) · [看照片转场](https://linwwzz.github.io/winter-night/?v=stardust-15#photo-demo)
+[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=stardust-15.1) · [重看雪夜开场](https://linwwzz.github.io/winter-night/?v=stardust-15.1#intro) · [直接看树](https://linwwzz.github.io/winter-night/?v=stardust-15.1#tree) · [看爱心转场](https://linwwzz.github.io/winter-night/?v=stardust-15.1#heart-demo) · [看照片转场](https://linwwzz.github.io/winter-night/?v=stardust-15.1#photo-demo)
 
 首次打开会自动播放约 13 秒的雪夜开场。点「跳过开场」、轻点夜空或按 Esc 都可以跳过。在同一浏览器再次进入会直接看到松树。顶部「设置」可以重看开场，开关极光与流星、指尖光轨、镜头运镜与景深。输入最多 16 个字，点「点亮文字」就能把星光聚成名字或祝福。
 
@@ -36,7 +36,7 @@
 
 - 「复制祝福链接」只分享称呼和祝福，使用示例照片和默认音乐。
 - 「导出贺卡」生成可离线打开的 HTML 文件，会保留当前主题，包含你选入的照片和音乐。收件人可以提取这些素材。
-- 「导出竖屏视频」在支持录制的浏览器中生成 720 × 1280 视频。录制时请保持页面在前台。
+- 「导出竖屏视频」在支持录制的浏览器中生成 720 × 1280 视频。录制时请保持页面在前台。网页会在下载前检查是否有画面，能跳转的视频还会抽查点灯和开盒片段。如果 MP4 没有录到完整画面，支持 WebM 的浏览器可以在同一页面再次导出，改用 WebM。
 - 「保存画面」生成 PNG 图片，包含画面中可见的照片。
 
 ## 本地运行
