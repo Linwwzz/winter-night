@@ -91,20 +91,38 @@ export function bindMusic(button) {
     return;
   }
   let enabled=true, context, output, pauseTimer, started=false;
-  let origin,barLength;
+  let origin,barLength,source,arrangement,custom="",player,analyser,spectrum;
+  let generation=0,energy=.075,accent=0;
   try { enabled=localStorage.getItem("winter-music")!=="off"; } catch {}
   function update() {
     const playing=enabled && context?.state==="running";
     const label=playing ? "关闭音乐" : "开启音乐";
     button.setAttribute("aria-pressed",String(playing));
     button.setAttribute("aria-label",label);
-    button.title=label+" · 铃儿响叮当（轻柔电钢琴版）";
+    button.title=label+(custom ? " · 贺卡音乐" : " · 铃儿响叮当（轻柔电钢琴版）");
     button.querySelector("use").setAttribute("href",playing ? "#sound-icon" : "#mute-icon");
     button.querySelector("span").textContent=playing ? "关闭" : "开启";
     if (playing && !started) {
       started=true;
-      christmasMusic().then(({buffer,loopStart,bar})=>{
+      const current=generation;
+      if (custom) {
+        player=new Audio(custom);
+        player.loop=true;
+        player.volume=.65;
+        analyser=context.createAnalyser();
+        analyser.fftSize=512;
+        analyser.smoothingTimeConstant=.4;
+        spectrum=new Uint8Array(analyser.frequencyBinCount);
+        source=context.createMediaElementSource(player);
+        source.connect(analyser).connect(output);
+        player.play().catch(()=>{ if (generation===current) select(""); });
+        return;
+      }
+      arrangement??=christmasMusic();
+      arrangement.then(({buffer,loopStart,bar})=>{
+        if (generation!==current) return;
         const song=context.createBufferSource();
+        source=song;
         song.buffer=buffer;
         song.loop=true;
         song.loopStart=loopStart;
@@ -112,7 +130,7 @@ export function bindMusic(button) {
         origin=context.currentTime;
         barLength=bar;
         song.start(origin);
-      }).catch(()=>{button.hidden=true;context.close();});
+      }).catch(()=>{if (generation===current) {button.hidden=true;context.close();}});
     }
   }
   function play(interaction=false) {
@@ -127,6 +145,21 @@ export function bindMusic(button) {
     }
     output.gain.setTargetAtTime(1,context.currentTime,.045);
     if (context.state!=="running" && (interaction || started)) context.resume().catch(update);
+    if (player?.paused) player.play().catch(()=>{});
+    update();
+  }
+  function select(src="") {
+    generation++;
+    if (player) { player.pause(); player.removeAttribute("src"); player.load(); }
+    source?.stop?.();
+    source?.disconnect();
+    analyser?.disconnect();
+    source=analyser=player=spectrum=origin=barLength=undefined;
+    custom=src;
+    started=false;
+    energy=.075;
+    accent=0;
+    play(true);
     update();
   }
   button.addEventListener("click",()=>{
@@ -135,7 +168,7 @@ export function bindMusic(button) {
     if (enabled) play(true);
     else {
       output.gain.setTargetAtTime(0,context.currentTime,.024);
-      pauseTimer=setTimeout(()=>context.suspend(),150);
+      pauseTimer=setTimeout(()=>{ player?.pause(); context.suspend(); },150);
     }
     update();
   });
@@ -146,9 +179,26 @@ export function bindMusic(button) {
   document.addEventListener("click",unlock,true);
   document.addEventListener("keydown",unlock,true);
   document.addEventListener("visibilitychange",()=>{
-    if (document.hidden) context?.suspend();
+    if (document.hidden) { player?.pause(); context?.suspend(); }
     else play();
   });
   play();
-  return ()=>enabled && barLength && context.state==="running" ? (context.currentTime-origin)/barLength : null;
+  const position=()=>enabled && barLength && context.state==="running" ? (context.currentTime-origin)/barLength : null;
+  position.select=select;
+  position.level=()=>{
+    if (!analyser || !enabled || context.state!=="running") return;
+    analyser.getByteFrequencyData(spectrum);
+    let value=0;
+    for (let i=1;i<=15;i++) value+=spectrum[i]/3825;
+    energy+=(value-energy)*.042;
+    accent=Math.max(.84*accent,Math.min(1,(value-energy)*7+.15*value));
+    return accent;
+  };
+  position.record=()=>{
+    if (!enabled || !output || !context.createMediaStreamDestination) return;
+    const node=context.createMediaStreamDestination();
+    output.connect(node);
+    return {track:node.stream.getAudioTracks()[0],close:()=>output.disconnect(node)};
+  };
+  return position;
 }

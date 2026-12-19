@@ -115,5 +115,17 @@ export function detectHand(model,image,now) {
       return {hand,world};
     }
   }
-  return {hand,world,edges:fingerContours(pixels,hand)};
+  // Sample the palm, not the sky, screen or window behind it.
+  let total=0,samples=0;
+  for (const i of [5,9,13,17]) {
+    const x=Math.floor((hand[0].x+hand[i].x)*.5*pixels.width);
+    const y=Math.floor((hand[0].y+hand[i].y)*.5*pixels.height);
+    if (x<1 || y<1 || x+1>=pixels.width || y+1>=pixels.height) continue;
+    for (const dx of [-1,0,1]) {
+      const k=4*((y+dx)*pixels.width+x+dx);
+      total+=.2126*pixels.data[k]+.7152*pixels.data[k+1]+.0722*pixels.data[k+2];
+      samples++;
+    }
+  }
+  return {hand,world,edges:fingerContours(pixels,hand),light:samples ? total/samples : undefined};
 }

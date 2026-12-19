@@ -4,19 +4,19 @@ import {AdditiveBlending, BufferGeometry, DynamicDrawUsage, InterleavedBuffer,
 const waveDelay=.80, launchGap=.10, airTime=1.25, fireworkTime=.86;
 export const unboxDuration=.34+3*waveDelay+3*launchGap+airTime+fireworkTime+.05;
 
-export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
+export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent}) {
   // All moving parts and falling presents share one point draw behind the main particles.
   const geometry=new BufferGeometry();
   // Up to three waves overlap while the sleigh is also dropping gifts.
-  const buffer=new InterleavedBuffer(new Float32Array(20480*7),7).setUsage(DynamicDrawUsage);
+  const buffer=new InterleavedBuffer(new Float32Array(24576*7),7).setUsage(DynamicDrawUsage);
   geometry.setAttribute("position",new InterleavedBufferAttribute(buffer,3,0));
   geometry.setAttribute("tint",new InterleavedBufferAttribute(buffer,4,3));
-  const uniforms={viewport:{value:new Vector2()},unit:{value:1},flightTime:{value:0}};
+  const uniforms={viewport:{value:new Vector2()},unit:{value:1},flightTime:{value:0},uAccent};
   const lights=new Points(geometry,new ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,blending:AdditiveBlending,
     vertexShader:`
       uniform vec2 viewport;
-      uniform float unit,flightTime;
+      uniform float unit,flightTime,uAccent;
       attribute vec4 tint;
       varying vec4 color;
       varying float flare;
@@ -27,6 +27,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
         // Negative sizes mark fireworks. Brighten their glints without adding gold.
         vec3 shine=position.z<0. ? tint.rgb*1.46 : vec3(1.,.94,.7);
         color=vec4(mix(tint.rgb,shine,flare*.46),tint.a*(.86+.24*wave));
+        if(position.z<0.) color.a*=1.+.46*uAccent;
         gl_Position=vec4((position.xy/viewport*2.-1.)*vec2(1.,-1.),.999,1.);
         gl_PointSize=max(1.7,unit*abs(position.z)*(1.+1.4*flare));
       }`,
@@ -57,6 +58,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
   }
   function dot(m,x,y,size,r,g,b,alpha=1) {
     const data=buffer.array;
+    if(cursor>=data.length) return;
     data[cursor++]=m.a*x+m.c*y+m.e;
     data[cursor++]=m.b*x+m.d*y+m.f;
     data[cursor++]=size;
@@ -190,6 +192,8 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
       dot(m,7*Math.sin(a),-9-4*Math.sin(2*a),detail ? detail*3.3 : 4,1,.88,.52);
     }
   }
+  const bursts=[];
+  let sparkCount=56,flightStart=0;
   function firework(m,t,i,radius,[red,green,blue]) {
     const flash=Math.max(0,1-5*t);
     if (flash>0) {
@@ -197,8 +201,8 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
       dot(m,0,0,-42,red,green,blue,flash);
     }
     // Project a spherical burst, sampling older positions for each falling spark's tail.
-    for (let j=0;j<56;j++) {
-      const angle=j*2.39996+i*1.73, z=(j+.5)/28-1;
+    for (let j=0;j<sparkCount;j++) {
+      const angle=j*2.39996+i*1.73, z=2*(j+.5)/sparkCount-1;
       const spread=radius*Math.sqrt(1-z*z)*(.88+.14*Math.sin(j*17+i));
       const vx=Math.cos(angle)*spread,vy=Math.sin(angle)*spread;
       const fade=Math.min(1,(1-t)*2.4)*(.83+.17*Math.cos(42*t+j));
@@ -250,10 +254,11 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
       }
     }
   }
-  return (time,width,height,resolution)=>{
+  function draw(time,width,height,resolution,quality) {
     cursor=0;
+    sparkCount=quality<.8 ? 36 : 56;
     const wide=width/height>1.1, duration=wide ? 16 : 13;
-    const clock=time+duration*.16, t=clock%duration;
+    const clock=time-flightStart+duration*.16, t=clock%duration;
     const s=Math.min(1.06,Math.max(.47,width/1530),height/620);
     const speed=(width+490*s)/duration;
     const x=t*speed-207*s;
@@ -317,8 +322,23 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix}) {
       }
     }
     unbox(width,height,s);
+    for (let i=bursts.length-1;i>=0;i--) {
+      const {x,y,stamp,index}=bursts[i],age=(time-stamp)/1.22;
+      if(age>=1) { bursts.splice(i,1); continue; }
+      if(age<0) continue;
+      ctx.setTransform(1,0,0,1,x*width,y*height);
+      firework(transform(),age,index,.31*Math.min(width,height),paper[index]);
+    }
     geometry.setDrawRange(0,cursor/7);
     buffer.addUpdateRange(0,cursor);
     buffer.needsUpdate=true;
+  };
+  return {
+    draw,
+    fly(time) { flightStart=time; },
+    burst(x,y,stamp) {
+      if (bursts.length>=3) bursts.shift();
+      bursts.push({x,y,stamp,index:Math.floor(Math.random()*paper.length)});
+    }
   };
 }

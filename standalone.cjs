@@ -2,7 +2,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const root=__dirname;
 const read=name=>fs.readFileSync(path.join(root,name),"utf8");
-const css=read("style.css")+"\n.top #camera { display:none }";
+const css=read("style.css")+"\n.top #camera,#calibrate,#forget { display:none }";
 let app=read("app.js");
 for (const name of ["fir","snowman","duck","penguin","cabin","ribbon","lantern","cocoa"]) {
   const asset="./assets/"+name+".webp";

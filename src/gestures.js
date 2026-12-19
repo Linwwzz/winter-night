@@ -83,6 +83,57 @@ function fingerProfile() {
   };
 }
 
+const bound=(value,low,high)=>Math.max(low,Math.min(high,value));
+const median=values=>values.sort((a,b)=>a-b)[values.length>>1];
+
+// Keep only scale-independent thresholds and a neutral camera distance.
+// Discard the per-frame joints as soon as a step has been measured.
+export function calibration() {
+  const samples=[],values=[];
+  let lastGood=-Infinity,firstGood=0;
+  return (support,ratio,now)=>{
+    const step=values.length;
+    let value;
+    if (now-lastGood>240) samples.length=0;
+    if (support) {
+      const {points:p,tipGap}=support;
+      const span=(a,b)=>distance(p[a],p[b],ratio);
+      const unit=Math.max(.001,span(0,9),span(5,17));
+      const d=(a,b)=>span(a,b)/unit;
+      const gap=d(4,8),size=palmSize(p,ratio);
+      const folded=[12,16,20].filter(tip=>d(0,tip)<d(0,tip-2)+.17).length;
+      const visible=size>.075 && p.every(q=>q.x>.005 && q.x<.995 && q.y>.005 && q.y<.995);
+      if (visible && !(support.light<28)) {
+        if (step===0 && ((!folded && gap>.57 && d(0,8)>1.4) ||
+            (support.world && classify(p,ratio,"neutral",false,gap,support)==="scatter" && support.reach[4]>.83))) value=size;
+        if (step===1 && folded===3 && d(0,8)<1.24 && d(5,8)<.65 && d(0,4)<1.45) value=d(0,8);
+        if (step===2 && gap<.35 && !(tipGap>.35) && d(3,7)>gap+.035 && d(0,8)>1.16 &&
+            d(5,8)>.31 && !support.edges?.[25]) value=gap;
+        if (step===3 && folded>=2 && gap>.09 && gap<.77 && d(0,8)>1.13 && d(0,4)>1.2 &&
+            (d(3,7)<gap-.035 || d(0,4)>d(0,6)+.3 && gap>.24)) value=gap;
+      }
+    }
+    if (value!==undefined) {
+      if (samples.length && Math.abs(value-samples[0])>(step===0 ? .052 : .13)) samples.length=0;
+      if (!samples.length) firstGood=now;
+      lastGood=now;
+      samples.push(value);
+    }
+    // At low capture rates five clear readings may already span half a
+    // second. At higher rates insist on a comparable hold.
+    if (samples.length>=5 && lastGood-firstGood>=370) {
+      values.push(median(samples));
+      samples.length=0;
+    }
+    if (values.length<4) return {step:values.length,progress:samples.length ? Math.min(.95,samples.length/5,(lastGood-firstGood+65)/435) : 0};
+    const [size,curl,pinch,heart]=values;
+    return {step:4,progress:1,profile:{
+      size:bound(size,.075,.5), fist:bound((curl-.94)*.3,-.06,.075),
+      pinch:bound((pinch-.14)*.48,-.035,.06),heart:bound((heart-.4)*.29,-.085,.1)
+    }};
+  };
+}
+
 export function classify(hand, ratio, previous, canOpenGift=false, gap,support=handSupport(hand)) {
   const {points,reach,tipGap,edges,world,unit}=support;
   gap??=pinchGap(points,ratio);
@@ -103,8 +154,13 @@ export function classify(hand, ratio, previous, canOpenGift=false, gap,support=h
   const index = extension(5);
   const middle=extension(9), ring=extension(13), pinky=extension(17);
   const tail=Number(middle)+Number(ring)+Number(pinky);
+  const {fist=0,heart=0}=support.profile || {};
+  // A turning palm can put the thumb and index on top of each other in
+  // the image. Trust four straight fingers and a clearly separated 3D thumb.
+  if (world && gap<.56 && index && tail===3 && Math.min(reach[1],reach[2],reach[3],reach[4])>.93 &&
+      tipGap>.72 && span(4,9)>.68 && span(4,5)>.47 && span(8,20)>.52) return "scatter";
   // The thumb often overlaps a curled index finger in a fist.
-  if (world && !index && !tail && span(0,8)<1.14 && span(5,8)<.60 &&
+  if (world && !index && !tail && span(0,8)<1.14+Math.max(0,fist) && span(5,8)<.60 &&
       span(0,4)<1.32 && d(5,8)<.60*scale && d(0,4)<1.4*scale) return "tree";
   // While closing a fist the thumb can still be high, but the curled
   // fingertip is already against the base of the index, unlike a small heart.
@@ -113,15 +169,16 @@ export function classify(hand, ratio, previous, canOpenGift=false, gap,support=h
   // Fingers crossing at different depths are not a pinch.
   const opening=edges?.[25] && edges[26] ? distance(edges[25],edges[26],ratio)/scale : 0;
   const contactGap=gap-(support.pinchOffset||0);
-  const pinch=tipGap>(previous==="photo" ? .42 : .32) ? "neutral" : opening>.05 ? "ready" : "photo";
+  const pinch=tipGap>(previous==="photo" ? .42 : .32+Math.max(0,support.profile?.pinch||0)*.5) ? "neutral" : opening>.05 ? "ready" : "photo";
   // A finger heart opens beyond the crossing. A pinch narrows towards the tips.
   const jointGap=d(3,7)/scale;
-  if (tail===0 && gap>.11 && gap<.66 && jointGap<gap-.08 &&
+  if (tail===0 && gap>.11+Math.min(0,heart)*.5 && gap<.66+Math.max(0,heart) && jointGap<gap-.08-Math.min(0,heart)*.4 &&
       d(0,4)>1.14*scale && d(0,8)>1.09*scale) return "heart";
   // A tucked thumb beside the middle finger distinguishes pointing from an open pinch.
-  if (canOpenGift && index && tail===0 && gap>.42 && span(4,8)>.48 &&
+  support.pointing=index && tail===0 && gap>.42 && span(4,8)>.48 &&
       span(0,12)<1.18 && span(8,12)>.53 && span(0,8)>1.34 &&
-      (span(4,12)<.58 || span(4,9)<.68 || (span(0,4)<1.28 && span(4,9)<.98))) return "unbox";
+      (span(4,12)<.58 || span(4,9)<.68 || (span(0,4)<1.28 && span(4,9)<.98));
+  if (canOpenGift && support.pointing) return "unbox";
   // In profile, bent fingertips can project closer to the wrist than their knuckles.
   // Check the thumb against the folded fingers instead of requiring a straight index.
   const profile=tail===0 && width<.8*scale && d(4,9)>.65*scale &&
@@ -139,7 +196,7 @@ export function classify(hand, ratio, previous, canOpenGift=false, gap,support=h
   // Compare to the wrist so turning the hand doesn't turn a heart into a pinch.
   const thumbReach = (d(0,4)-d(0,6))/scale;
   const crossed = d(2,6)<.39*scale && length<.8*scale && d(5,8)>.82*scale;
-  if (gap<.63 && (crossed || (tail===0 && thumbReach>.26 && d(4,6)>.34*scale))) {
+  if (gap<.63+Math.max(0,heart) && (crossed || (tail===0 && thumbReach>.26 && d(4,6)>.34*scale))) {
     if (d(0,8)>1.13*scale && (index || previous==="heart")) return "heart";
     return "neutral";
   }
@@ -163,14 +220,14 @@ export function classify(hand, ratio, previous, canOpenGift=false, gap,support=h
     if ((!pinky || crowdedTips) && span(4,8)<1.47 && span(4,5)<1.18) return "gift";
   }
   if (index && tail>=2 && gap>.44) return "scatter";
-  if (!index && tail===0 && !outside && d(0,4)<1.4*scale && d(0,8)<1.36*scale) return "tree";
+  if (!index && tail===0 && !outside && d(0,4)<1.4*scale && d(0,8)<(1.36+fist)*scale) return "tree";
   return "neutral";
 }
 
 // Near edge-on, the detector sometimes interchanges the index and middle
 // fingers. Require an observed release on that side before trusting another
 // fingertip, and use the same contact for both recognition and re-arming.
-export function gestureTracker(onGesture,onProgress) {
+export function gestureTracker(onGesture,onProgress,personal) {
   const accept=gestureLatch(onGesture,onProgress);
   let pose="missing",lastHand=-Infinity,sideOpen=-Infinity,profile;
   return (support,ratio,now,canOpenGift)=>{
@@ -182,7 +239,8 @@ export function gestureTracker(onGesture,onProgress) {
     const d=(a,b)=>distance(points[a],points[b],ratio);
     const width=d(5,17),scale=Math.max(.001,d(0,9),width);
     let gap=d(4,8)/scale,depth=support.tipGap;
-    support.pinchOffset=profile(support,ratio,gap);
+    support.profile=personal;
+    support.pinchOffset=bound(profile(support,ratio,gap)+(personal?.pinch||0),-.044,.066);
     let state=classify(points,ratio,pose,canOpenGift,gap,support);
     if (world && width<.57*scale) {
       const adjacent=d(4,12)/scale,adjacentDepth=distance3(world[4],world[12])/unit;
@@ -197,7 +255,12 @@ export function gestureTracker(onGesture,onProgress) {
         state="photo";
       }
     }
-    return pose=accept(state,now,gap,depth);
+    support.raw=state;
+    // Require slightly more evidence for uncertain frames. A clear 3D
+    // contact can still advance promptly, including a sideways pinch.
+    const unstable=support.light<42 || scale/Math.max(1,ratio)<.075 || width<.32*scale;
+    const extra=unstable && !(state==="photo" && depth!=null) ? 55 : 0;
+    return pose=accept(state,now,gap,depth,extra);
   };
 }
 
@@ -205,7 +268,7 @@ export function gestureLatch(onGesture,onProgress) {
   let candidate, since=0, latched="neutral";
   let lastTime=0, photoLocked=false, releaseStart, lastPhoto=-Infinity, lastHeart=-Infinity;
   const recent=[];
-  return (state, now, gap, tipGap) => {
+  return (state, now, gap, tipGap, extra=0) => {
     // Re-arm only after a real release, even if tracking flickers during a pinch.
     if (now-lastTime>450) {
       recent.length=0;
@@ -237,9 +300,9 @@ export function gestureLatch(onGesture,onProgress) {
     // Count the first matching frames towards the hold, even at low camera FPS.
     const votes=recent.filter(frame=>frame.state===state);
     const delay=state==="ready" ? 0 : state==="missing" ? 300 :
-      state==="neutral" ? (latched==="heart" ? 650 : 165) :
+      state==="neutral" ? (latched==="heart" ? 650 : 165) : extra+(
       state==="gift" ? 235 : state==="photo" ? 215 :
-      state==="tree" ? (latched==="missing" ? 360 : 225) : 185;
+      state==="tree" ? (latched==="missing" ? 360 : 225) : 185);
     if (onProgress && state!==latched && votes.length>=2 && delay && !(state==="photo" && photoLocked)) {
       const held=now-(state===candidate ? since : votes[0].now);
       onProgress(state,Math.min(.92,votes.length/3,held/delay));

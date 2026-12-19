@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#04090c">
 <meta name="winter-wish" content="">
+<meta name="winter-media" content="">
 <meta name="description" content="用手势把一棵粒子圣诞树散开、聚成爱心，或翻看冬日照片。">
 <title>冬夜来信 · 粒子圣诞树</title>
 <script data-preview>if(location.protocol==="file:") location.replace("./冬夜来信-双击预览.html"+location.hash)</script>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=stardust-12">
-<script defer src="./app.js?v=stardust-12"></script>
+<link rel="stylesheet" href="./style.css?v=stardust-13">
+<script defer src="./app.js?v=stardust-13"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -87,6 +88,7 @@
     <div class="scene">
       <div id="field" class="field" role="img" aria-label="由发光粒子组成的圣诞树"></div>
       <div id="heart-photos" class="heart-photos"></div>
+      <i id="finger" aria-hidden="true" hidden></i>
     </div>
     <section id="album" class="album" aria-label="冬日相册" hidden>
       <figure id="photo-card">
@@ -113,7 +115,8 @@
       <button id="gesture-toggle" class="outline" aria-label="手势提示" aria-expanded="false" aria-controls="gestures"><svg aria-hidden="true"><use href="#hand-palm"/></svg><span><span class="long-label">手势</span>提示</span></button>
       <button id="music" class="outline" aria-label="开启音乐" aria-pressed="false"><svg aria-hidden="true"><use href="#mute-icon"/></svg><span class="long-label">开启</span>音乐</button>
     </div>
-    <dl id="gestures" class="gestures" aria-label="手势提示" hidden>
+    <section id="gestures" class="guide" aria-label="手势提示" hidden>
+    <dl class="gestures">
       <div><dt><svg aria-hidden="true"><use href="#hand-fist"/></svg>握拳</dt><dd>聚成树</dd></div>
       <div><dt><svg aria-hidden="true"><use href="#hand-palm"/></svg>张开手掌</dt><dd>散开</dd></div>
       <div class="gift-label" title="伸出食指、中指和无名指，收起拇指和小指"><dt><svg aria-hidden="true"><use href="#hand-three"/></svg>伸出三指</dt><dd>礼盒</dd></div>
@@ -122,8 +125,24 @@
       <div><dt><svg aria-hidden="true"><use href="#hand-pinch"/></svg>拇食指捏合</dt><dd>翻照片</dd></div>
       <div><dt><svg aria-hidden="true"><use href="#hand-v"/></svg>剪刀手</dt><dd>关闭相册</dd></div>
     </dl>
+    <div class="guide-actions">
+      <span id="guide-note">食指指向照片球，亮起后捏合打开</span>
+      <button id="calibrate" title="开启摄像头并校准手势">校准手势</button>
+      <button id="forget" hidden>重置</button>
+      <button id="replay" title="重新自动演示（R）">重看演示</button>
+    </div>
+    <div id="lesson" hidden>
+      <svg aria-hidden="true"><use href="#hand-palm"/></svg>
+      <div role="status"><strong></strong><span></span><progress max="1" value="0"></progress></div>
+      <button id="end-lesson">取消</button>
+    </div>
+    </section>
     <p id="status" role="status"></p>
   </footer>
+</div>
+<div id="recording" hidden>
+  <span role="status"></span>
+  <button id="cancel-record" class="outline">取消录制</button>
 </div>
 <dialog id="stationery" aria-labelledby="wish-title">
   <header>
@@ -133,12 +152,31 @@
   <form id="wish-form" autocomplete="off">
     <label>送给<input id="to" maxlength="10" placeholder="收信人的名字（选填）"></label>
     <label>祝福<input id="greeting" maxlength="24" placeholder="愿你岁岁平安，心中常有星光。"></label>
-    <p id="wish-info" role="status">动态贺卡只包含祝福和示例照片。保存画面会保留当前显示的照片。</p>
+    <div class="media-row">
+      <svg aria-hidden="true"><use href="#photo-icon"/></svg>
+      <span id="photo-info">示例照片</span>
+      <button type="button" id="use-album" hidden>用我的相册</button>
+      <button type="button" id="pick-photos">选照片</button>
+      <button type="button" id="clear-photos" aria-label="恢复示例照片" hidden>×</button>
+      <input id="card-photos" type="file" multiple accept="image/*" hidden>
+    </div>
+    <div class="media-row">
+      <svg aria-hidden="true"><use href="#sound-icon"/></svg>
+      <span id="song-info">铃儿响叮当</span>
+      <button type="button" id="pick-music">选音乐</button>
+      <button type="button" id="clear-music" aria-label="恢复默认音乐" hidden>×</button>
+      <input id="card-music" type="file" accept="audio/*" hidden>
+    </div>
+    <p id="wish-info" role="status">只有你在这里选的照片和音乐会随贺卡分享。素材在本机处理。</p>
     <footer>
-      <button id="save-scene" type="button">保存画面</button>
       <button id="save-card" class="outline" type="button">导出贺卡</button>
-      <button class="outline" id="preview-card">预览开盒</button>
+      <button class="outline" id="preview-card">预览贺卡</button>
     </footer>
+    <div class="share-actions">
+      <button id="save-scene" type="button" title="保存当前画面和照片">保存画面</button>
+      <button id="record-card" type="button" hidden>导出竖屏视频</button>
+      <button id="copy-link" type="button" hidden>复制祝福链接</button>
+    </div>
   </form>
 </dialog>
 <dialog id="editor" aria-labelledby="editor-title">
