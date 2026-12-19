@@ -11,13 +11,13 @@
 <title>冬夜来信 · 粒子圣诞树</title>
 <script data-preview>if(location.protocol==="file:") location.replace("./冬夜来信-双击预览.html"+location.hash)</script>
 <link rel="icon" href="data:,">
-<link rel="preload" href="./app.js?v=stardust-15.1" as="script" fetchpriority="high">
+<link rel="preload" href="./app.js?v=swift-15.2" as="script" fetchpriority="high">
 <script data-warm>
 if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.getUserMedia &&
     !new URLSearchParams(location.hash.slice(1)).has("wish") && !navigator.connection?.saveData &&
     !/2g/.test(navigator.connection?.effectiveType) && window.Worker && window.OffscreenCanvas && window.createImageBitmap) {
   try {
-    const worker=new Worker("./assets/hand-worker.js?v=stardust-15");
+    const worker=new Worker("./assets/hand-worker.js?v=swift-15.2");
     window.winterHand=worker;
     worker.onerror=()=>{worker.terminate(); window.winterHand=null};
   } catch {}
@@ -556,7 +556,7 @@ dialog p { margin:6px 0 18px }
 .page[data-recording] #keepsake { max-width:min(24dvh,42vw); max-height:min(21dvh,38vw) }
 @media(max-height:530px) { #stationery .gift-note { display:none } }
 </style>
-<script defer fetchpriority="high" src="./app.js?v=stardust-15.1" onerror="document.getElementById('retry').hidden=false"></script>
+<script defer fetchpriority="high" src="./app.js?v=swift-15.2" onerror="document.getElementById('retry').hidden=false"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -606,7 +606,10 @@ dialog p { margin:6px 0 18px }
     const page=canvas.parentNode,hash=location.hash;
     let seen=false;
     try { seen=localStorage.getItem("winter-intro-seen")==="1"; } catch {}
-    if ((!hash && !seen || hash==="#intro") && !document.querySelector('meta[name="winter-wish"]').content) page.dataset.opening="";
+    if ((!hash && !seen || hash==="#intro") && !document.querySelector('meta[name="winter-wish"]').content) {
+      page.dataset.opening="";
+      window.winterIntroAt=performance.now();
+    }
     const w=canvas.width=innerWidth,h=canvas.height=innerHeight;
     for(let i=0;i<Math.min(640,180+w*h/3600);i++){
       const x=Math.random()*w,y=Math.random()*h,r=Math.random();
@@ -800,7 +803,7 @@ dialog p { margin:6px 0 18px }
   <label class="switch-row">极光与流星<input id="sky-switch" type="checkbox" role="switch" checked></label>
   <label class="switch-row">指尖光轨<input id="trail-switch" type="checkbox" role="switch" checked></label>
   <label class="switch-row">镜头运镜与景深<input id="lens-switch" type="checkbox" role="switch" checked></label>
-  <div class="cinema-row"><span>雪夜开场<small>约 13 秒，随时可跳过</small></span><button id="watch-opening" class="outline">重看开场</button></div>
+  <div class="cinema-row"><span>雪夜开场<small>约 3 秒，随时可跳过</small></span><button id="watch-opening" class="outline">重看开场</button></div>
 </dialog>
 <dialog id="stationery" aria-labelledby="wish-title">
   <header>

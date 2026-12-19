@@ -692,7 +692,7 @@ function finishOpening() {
   particles.endOpening();
   save("intro-seen","1");
 }
-function startOpening() {
+function startOpening(startedAt) {
   stopDemo();
   chooseMode("tree");
   toggleGuide(false);
@@ -704,7 +704,7 @@ function startOpening() {
   particles.opening(()=>{
     finishOpening();
     begin(demo);
-  });
+  },startedAt);
 }
 function skipOpening() {
   if (!opening) return;
@@ -857,7 +857,7 @@ const greeting=particles && bindLetter({
 const openingRequested=page.hasAttribute("data-opening");
 delete page.dataset.opening;
 if (particles && greeting) showStory(greeting);
-else if (particles && openingRequested && !reduced.matches) startOpening();
+else if (particles && openingRequested && !reduced.matches) startOpening(window.winterIntroAt);
 else if (particles && location.hash==="#heart-demo") chooseMode("heart");
 else if (particles && location.hash==="#photo-demo") { chooseMode("gift"); begin(demo,2); }
 else if (particles) replay();

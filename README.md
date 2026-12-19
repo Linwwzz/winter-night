@@ -1,8 +1,8 @@
 # 冬夜来信
 
-[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=stardust-15.1) · [重看雪夜开场](https://linwwzz.github.io/winter-night/?v=stardust-15.1#intro) · [直接看树](https://linwwzz.github.io/winter-night/?v=stardust-15.1#tree) · [看爱心转场](https://linwwzz.github.io/winter-night/?v=stardust-15.1#heart-demo) · [看照片转场](https://linwwzz.github.io/winter-night/?v=stardust-15.1#photo-demo)
+[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=swift-15.2) · [重看雪夜开场](https://linwwzz.github.io/winter-night/?v=swift-15.2#intro) · [直接看树](https://linwwzz.github.io/winter-night/?v=swift-15.2#tree) · [看爱心转场](https://linwwzz.github.io/winter-night/?v=swift-15.2#heart-demo) · [看照片转场](https://linwwzz.github.io/winter-night/?v=swift-15.2#photo-demo)
 
-首次打开会自动播放约 13 秒的雪夜开场。点「跳过开场」、轻点夜空或按 Esc 都可以跳过。在同一浏览器再次进入会直接看到松树。顶部「设置」可以重看开场，开关极光与流星、指尖光轨、镜头运镜与景深。输入最多 16 个字，点「点亮文字」就能把星光聚成名字或祝福。
+首次打开会自动播放约 3 秒的雪夜开场。雪橇飞过时，松树从下往上聚拢、点灯。点「跳过开场」、轻点夜空或按 Esc 都可以跳过。在同一浏览器再次进入会直接看到松树。顶部「设置」可以重看开场，开关极光与流星、指尖光轨、镜头运镜与景深。输入最多 16 个字，点「点亮文字」就能把星光聚成名字或祝福。
 
 「设置」里可以切换经典圣诞、冰雪银蓝、浪漫星河、黑金香槟、北极极光和玫瑰之夜六种主题。画质默认自动调节，也可以选「极致画质」「高清画质」或「流畅模式」。
 
@@ -28,7 +28,7 @@
 
 从「手势提示」进入「校准手势」，按提示依次张掌、握拳、捏合、指尖比心。校准值仅保存在当前浏览器，点「重置」即可清除。在树、散开或爱心状态下，伸食指指向照片球，等金色外圈亮起后捏合，即可打开选中的照片。
 
-点击「自定义相册」添加和排序照片。点照片球会展开金色相框，左右拖动或按方向键可以翻页。摄像头画面在浏览器内处理，自选照片只保存在当前浏览器中。网站自带八张 AI 生成的节日示例图。小图随页面加载，点开后自动切换成高清图。支持 AVIF 的浏览器优先读取较小的文件，也保留了 WebP 版本。手势识别的两个主要压缩文件合计约 8.52 MB，支持缓存的浏览器可分别复用。首次加载时仍能看动画、切换造型和打开相册。摄像头只在开启手势或校准后使用。
+点击「自定义相册」添加和排序照片。点照片球会展开金色相框，左右拖动或按方向键可以翻页。摄像头画面在浏览器内处理，自选照片只保存在当前浏览器中。网站自带八张 AI 生成的节日示例图。小图随页面加载，点开后自动切换成高清图。支持 AVIF 的浏览器优先读取较小的文件，也保留了 WebP 版本。手势识别的两个主要压缩文件合计约 6.02 MB，支持缓存的浏览器可分别复用，也可继续使用已缓存的旧版模型。首次加载时仍能看动画、切换造型和打开相册。摄像头只在开启手势或校准后使用。
 
 ## 写贺卡
 
@@ -41,8 +41,8 @@
 
 ## 本地运行
 
-安装 Node.js 后在项目根目录运行 `npm start`，打开 [本机预览](http://127.0.0.1:48177/winter-night/)。也可以直接打开「冬夜来信-双击预览.html」离线观看。摄像头手势需要使用本机预览或 HTTPS 网站。
+安装 Node.js 后在项目根目录运行 `npm start`，打开 [本机预览](http://127.0.0.1:48179/winter-night/)。也可以直接打开「冬夜来信-双击预览.html」离线观看。摄像头手势需要使用本机预览或 HTTPS 网站。
 
 首次开发运行 `npm install`。页面模板在 `src/page.html`，样式在 `style.css`。修改源码后运行 `npm run build`，会重新生成 `index.html`、`app.js`、`assets/hand-worker.js` 和离线贺卡模板。
 
-渲染使用 Three.js，手势识别使用 MediaPipe Tasks Vision。许可说明见 [Three.js](./Three.js-LICENSE.txt) 和 [MediaPipe](./MediaPipe-LICENSE.txt)。
+渲染使用 Three.js，手势识别使用 MediaPipe Tasks Vision。`assets/hand_landmarker.task.packed.gz` 对原模型的部分权重做了量化压缩，保留了原有的手部关键点。许可说明见 [Three.js](./Three.js-LICENSE.txt) 和 [MediaPipe](./MediaPipe-LICENSE.txt)。

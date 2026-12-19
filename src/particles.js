@@ -217,7 +217,7 @@ function lightTexture() {
   tex.needsUpdate=true;
   return tex;
 }
-const vertex=`${colorShader}
+const pineBase=`${colorShader}
   uniform vec4 uMix;
   uniform vec3 uScale;
   uniform vec2 uHeartScale;
@@ -260,6 +260,69 @@ const vertex=`${colorShader}
     }
     return p*uScale.x;
   }
+`;
+const pineRise=`
+    float build=1.,arrival=0.,lit=1.;
+    // An expanding sphere falls back into a rising cone, settling from the bottom up.
+    if(uFilm<11.65) {
+      float t=uFilm-5.58;
+      float level=clamp((position.y+2.58)/5.82,0.,1.);
+      float ready=smoothstep(0.,.94,t-.33-2.31*level-.33*abs(aCloud.z));
+      float rise=clamp((t-.1)/3.12,0.,1.);
+      float theta=aStyle.z+rise*12.4+2.6*aCloud.y;
+      float fan=(1.-rise)*(.6+1.8*abs(aCloud.x));
+      float blast=1.-exp(-t*4.5);
+      float radius=blast*(fan+.49*abs(aCloud.y));
+      vec3 swirl=vec3(cos(theta)*radius,-2.43+rise*(5.1+1.6*aCloud.y)+
+        blast*(1.-rise)*(1.1+1.7*aCloud.z),sin(theta)*radius);
+      p=mix(swirl*uScale.x,p,ready);
+      build=smoothstep(.0,.38,t+.06)*(.08+.92*ready);
+      arrival=(1.-ready)*smoothstep(.0,.27,t)*step(.68,abs(aCloud.y)+.56*abs(aCloud.z));
+      if(kind==4. || kind==3.) build*=smoothstep(10.1,10.62,uFilm);
+      lit=smoothstep(-.12,.08,(uFilm-7.25)*.35-level);
+      if(kind==2. || kind==1. || kind==8.) build*=.06+.94*lit;
+    }
+`;
+const pineLight=`
+    if (uFilm<11.65) {
+      vPower*=build*(.78+.22*lit);
+      if(arrival>0.) {
+        vColor=mix(vec3(1.,.57,.12),vec3(1.,.96,.63),flash);
+        vPower+=arrival*(.28+.68*flash);
+        size=2.8+4.2*flash;
+      }
+      if (kind==4.) size*=1.+1.42*exp(-13.*pow(abs(uFilm-10.56),2.));
+    }
+`;
+
+// Share the actual needles, camera and lighting cues with the complete shader.
+// The first pass needs no photo, hand, gift or heart calculations.
+const openingPine=`${pineBase}
+  void main() {
+    float kind=aStyle.w;
+    if (kind>=7.) {gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+    vec3 p=treePosition(kind,position.y*2.4-uTime*1.9);
+    ${pineRise}
+    vec4 view=modelViewMatrix*vec4(p,1.);
+    float flash=pow(.5+.5*sin(uTime*(1.4+mod(aStyle.z,3.6))+aStyle.z*8.),5.);
+    float size=aStyle.x;
+    float front=smoothstep(-1.6,1.45,view.z+15.);
+    vColor=aColor;
+    vPower=aStyle.y*(.26+.8*front+.59*flash);
+    vKind=kind;
+    vAngle=aStyle.z+uTime*.23;
+    vFlare=0.;
+    if (kind==0.) {size*=1.42;vPower*=1.45;}
+    if (kind==1.) {size*=.53+.52*flash;vFlare=(.74+1.1*flash)*step(10.,aStyle.x);}
+    if (kind==2.) vColor=vec3(1.,.78,.31);
+    if (kind==4.) vAngle=uTime*.08;
+    ${pineLight}
+    vColor=palette(vColor);
+    gl_Position=projectionMatrix*view;
+    gl_PointSize=max(1.,size*uPixel*15./-view.z);
+  }`;
+
+const vertex=`${pineBase}
   vec3 cloudPosition() {
     vec3 sky=aCloud;
     sky.xz=rotation(uSpin)*sky.xz;
@@ -559,27 +622,7 @@ const vertex=`${colorShader}
       dawn=w.w*smoothstep(.0,.16,t)*(1.-smoothstep(.50,1.,t));
       p=mix(p,vec3(cos(a)*r,h,sin(a)*r)*uScale.z,dawn);
     }
-    float build=1.,arrival=0.,lit=1.;
-    // An expanding sphere falls back into a rising cone, settling from the bottom up.
-    if(uFilm<11.65) {
-      if(uFilm<5.58) {gl_Position=vec4(2.);gl_Position.x=5.;gl_PointSize=1.;return;}
-      float t=uFilm-5.58;
-      float level=clamp((position.y+2.58)/5.82,0.,1.);
-      float ready=smoothstep(0.,.94,t-.33-2.31*level-.33*abs(aCloud.z));
-      float rise=clamp((t-.1)/3.12,0.,1.);
-      float theta=aStyle.z+rise*12.4+2.6*aCloud.y;
-      float fan=(1.-rise)*(.6+1.8*abs(aCloud.x));
-      float blast=1.-exp(-t*4.5);
-      float radius=blast*(fan+.49*abs(aCloud.y));
-      vec3 swirl=vec3(cos(theta)*radius,-2.43+rise*(5.1+1.6*aCloud.y)+
-        blast*(1.-rise)*(1.1+1.7*aCloud.z),sin(theta)*radius);
-      p=mix(swirl*uScale.x,p,ready);
-      build=smoothstep(.0,.38,t+.06)*(.08+.92*ready);
-      arrival=(1.-ready)*smoothstep(.0,.27,t)*step(.68,abs(aCloud.y)+.56*abs(aCloud.z));
-      if(kind==4. || kind==3.) build*=smoothstep(10.1,10.62,uFilm);
-      lit=smoothstep(-.12,.08,(uFilm-8.6)*.60-level);
-      if(kind==2. || kind==1. || kind==8.) build*=.06+.94*lit;
-    }
+    ${pineRise}
     if(letters>.0 && aWords.z>=0.) {
       float arc=aWords.z*6.283+uTime*1.31;
       p+=letters*vec3(aWords.xy*uTextSpan+vec2(cos(arc),sin(arc))*.006,
@@ -886,15 +929,7 @@ const vertex=`${colorShader}
     }
     vPower*=1.+uAccent*(kind==1. || kind==2. ? .46 : .12);
     vPower*=.18+.82*reveal;
-    if (uFilm<11.65) {
-      vPower*=build*(.78+.22*lit);
-      if(arrival>0.) {
-        vColor=mix(vec3(1.,.57,.12),vec3(1.,.96,.63),flash);
-        vPower+=arrival*(.28+.68*flash);
-        size=2.8+4.2*flash;
-      }
-      if (kind==4.) size*=1.+1.42*exp(-13.*pow(abs(uFilm-10.56),2.));
-    }
+    ${pineLight}
     if(trail>.001) {
       vColor=mix(vColor,streak,trail);
       size=mix(size,3.1+flash*4.9,trail);
@@ -1030,7 +1065,7 @@ export function createParticles(container,motion,musicPosition,onDraw) {
     onDraw(shape.action);
     return shape.action;
   }
-  let dolly=0,orbit=0,afterFrame,filmDone,twist=0,targetTwist=0;
+  let dolly=0,orbit=0,afterFrame,filmDone,filmStart=0,twist=0,targetTwist=0;
   let skyQuality=1,lastTip=-Infinity,pairStart=-Infinity;
   let arrival=document.getElementById("arrival");
   let lastTouch=-Infinity, lastPointer=-Infinity, focus=0, rhythm=0;
@@ -1074,7 +1109,7 @@ export function createParticles(container,motion,musicPosition,onDraw) {
   lights.renderOrder=1;
   group.add(lights);
   const animateParcels=addParcels(group,presentTips,photoTips,trinkets,uniforms);
-  const sleigh=createSleigh(scene,group,camera,uniforms);
+  const sleigh=createSleigh(sky,group,camera,uniforms);
   const magic=addMagic(scene,uniforms,sleigh);
   let turn=.3, spin=.3, velocity=0, previous=0, nextFrame=0;
   let palmTargetX=0, palmTargetY=0, palmX=0, palmY=0;
@@ -1233,13 +1268,26 @@ export function createParticles(container,motion,musicPosition,onDraw) {
   }
   new ResizeObserver(resize).observe(container);
   resize();
-  // Start the aurora and shooting star while the larger particle shader compiles.
+  // Draw the tree and sleigh while the larger particle shader compiles.
   let layer=scene;
   const start=()=>renderer.setAnimationLoop(renderFrame);
   if (renderer.extensions.has("KHR_parallel_shader_compile")) {
     layer=sky;
     heartPhotos.hidden=true;
-    const reveal=()=>{layer=scene;heartPhotos.hidden=false;};
+    const pine=new Points(geometry,new ShaderMaterial({
+      uniforms,vertexShader:openingPine,fragmentShader:glow,
+      transparent:true,depthWrite:false,blending:AdditiveBlending
+    }));
+    pine.frustumCulled=false;
+    pine.renderOrder=1;
+    pine.onBeforeRender=()=>pine.matrixWorld.compose(group.position,group.quaternion,group.scale);
+    sky.add(pine);
+    const reveal=()=>{
+      sky.remove(pine);
+      pine.material.dispose();
+      layer=scene;
+      heartPhotos.hidden=false;
+    };
     renderer.compileAsync(sky,camera,scene).then(start,start);
     renderer.compileAsync(scene,camera).then(reveal,reveal);
   } else start();
@@ -1298,11 +1346,12 @@ export function createParticles(container,motion,musicPosition,onDraw) {
     uniforms.uGlobe.value+=(Number(planet)-uniforms.uGlobe.value)*(1-Math.exp(-elapsed*5.2));
     if (!planet && uniforms.uGlobe.value<.001) uniforms.uGlobe.value=0;
     const time=uniforms.uTime.value+=elapsed*pace;
-    // On slow devices wait for the sleigh to be drawable before its entrance.
-    if (filmDone && (layer===scene || uniforms.uFilm.value<1.6)) uniforms.uFilm.value+=elapsed;
-    const film=filmDone ? uniforms.uFilm.value : 99;
+    // Count the first visible snow as part of the opening, even while WebGL loads.
+    // Run the flyover and tree assembly together, keeping the original shader cues.
+    const intro=filmDone ? Math.max(0,Math.min(1,(now-filmStart)/2850)) : 1;
+    if (filmDone && intro===1) filmDone();
+    const film=uniforms.uFilm.value=filmDone ? 5.58+7.42*intro : 99;
     if (filmDone && film>10.86) page.removeAttribute("data-opening");
-    if (filmDone && film>=13) filmDone();
     const enabled=options.lens && !motion.matches;
     const lens=uniforms.uLens.value=enabled ? 1 : 0;
     tint(options.theme,motion.matches ? 1 : 1-Math.exp(-elapsed*6));
@@ -1420,7 +1469,7 @@ export function createParticles(container,motion,musicPosition,onDraw) {
       keepsake.style.transform="translate3d("+x+"px,"+y+"px,0) translate(-50%,-50%) scale("+s+")";
     }
     animateParcels(thumbnails.length);
-    sleigh.draw(time,width,height,resolution,skyQuality,film);
+    sleigh.draw(time,width,height,resolution,skyQuality,filmDone ? 1.55+7.5*intro : 99);
     if(layer===scene) lightPhoto.update(elapsed);
     renderer.render(layer,camera);
     if (arrival) { arrival.remove(); arrival=null; }
@@ -1472,11 +1521,12 @@ export function createParticles(container,motion,musicPosition,onDraw) {
     aim,options,endOpening,lightPhoto,magic,
     globe(value) {planet=value;},
     explode() {planet=false;explosion=performance.now();},
-    opening(done) {
+    opening(done,startedAt=performance.now()) {
+      filmStart=startedAt;
       filmDone=done;
       planet=false;
       magic.reset();
-      uniforms.uFilm.value=0;
+      uniforms.uFilm.value=5.58;
       uniforms.uGiftTime.value=-1;
       transitionDuration=0;
       target.set(1,0,0,0);

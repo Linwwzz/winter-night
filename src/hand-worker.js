@@ -1,6 +1,6 @@
 import {createHandModel,detectHand} from "../assets/hand-model.mjs";
 
-// Warm cached files immediately. On a first visit the page bundle gets the bandwidth first.
+// Load the small runtime early and let the page signal when to start the model.
 let model,percent,begin;
 const networkReady=new Promise(resolve=>begin=resolve);
 const ready=createHandModel(value=>{

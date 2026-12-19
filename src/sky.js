@@ -80,11 +80,11 @@ export function addSky(scene,uniforms) {
         gl_Position=vec4(p,.9997,1.);
       }else{
         float i=position.y, tail=position.x;
-        bool first=uFilm<2.4 && i==0.;
+        bool first=uFilm<9.9 && i==0.;
         float cycle=uTime/(9.+i*3.6)+.37*i+.28;
         float n=floor(cycle);
         float seed=fract(.351+i*.385+n*.618);
-        float t=(first ? (uFilm-.05)*.66 : fract(cycle)*9.2)-tail*.23;
+        float t=(first ? (uFilm-5.58)*.26 : fract(cycle)*9.2)-tail*.23;
         float size=mix(.7,1.12,seed);
         float x=first ? 1.08-1.82*t : .1+1.36*seed-1.31*t;
         float y=first ? .97-1.02*t : 1.14-(.44+.54*seed)*t;

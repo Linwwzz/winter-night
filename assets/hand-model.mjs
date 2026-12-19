@@ -21,11 +21,17 @@ async function download(url,track,cache="force-cache") {
 
 async function unpack(url,track,networkReady) {
   // Persist only the two public, compressed detector assets. No user media enters this cache.
-  const key=url+".gz";
-  let cache,hit;
+  const isModel=url.endsWith(".task");
+  const key=url+(isModel ? ".packed.gz" : ".gz");
+  let cache,hit,cachedKey=key;
   try {
     cache=await caches.open("winter-hand-v1");
     hit=await cache.match(key);
+    // Returning visitors can keep using a full model saved by v15.1.
+    if (!hit && isModel) {
+      cachedKey=url+".gz";
+      hit=await cache.match(cachedKey);
+    }
     if (hit) {
       const data=await hit.blob();
       const file=await expand(data,url);
@@ -34,7 +40,7 @@ async function unpack(url,track,networkReady) {
     }
   } catch {
     // Private mode or an incomplete cached asset. Continue with a network request.
-    if (hit) await cache.delete(key).catch(()=>{});
+    if (hit) await cache.delete(cachedKey).catch(()=>{});
   }
   await networkReady;
   const data=await (await download(key,track,hit ? "reload" : "force-cache")).blob();
@@ -43,39 +49,65 @@ async function unpack(url,track,networkReady) {
   return file;
 }
 
+// WNT1 stores 8-bit palm and 9-bit landmark indices. Put the half-precision
+// weights back into the model layout before handing it to MediaPipe.
+function restoreWeights(bytes) {
+  const words=new Uint32Array(bytes.buffer),halves=new Uint16Array(bytes.buffer);
+  const end=8+words[1];
+  if (end<16 || end>bytes.length) throw new Error("Invalid task length");
+  for (let p=Math.ceil(end/4)*4;p<bytes.length;) {
+    const offset=8+words[p/4],count=words[p/4+1],levels=words[p/4+2];
+    const values=(p+12)/2,indices=p+12+levels*2,low=indices+count;
+    const next=low+(levels===512 ? Math.ceil(count/8) : 0);
+    if ((levels!==256 && levels!==512) || !count || offset%2 || offset+2*count>end || next>bytes.length)
+      throw new Error("Invalid weight range");
+    for (let i=0;i<count;i++) {
+      let index=bytes[indices+i];
+      if (levels===512) index=2*index+((bytes[low+(i>>3)]>>(i&7))&1);
+      halves[offset/2+i]=halves[values+index];
+    }
+    p=Math.ceil(next/4)*4;
+  }
+  return bytes.subarray(8,end);
+}
+
 async function expand(data,url) {
   // Some hosts decode gzip themselves. Reject HTML error pages and invalid cached files.
   const magic=new DataView(await data.slice(0,2).arrayBuffer()).getUint16(0);
   const file=magic===0x1f8b ? await new Response(data.stream().pipeThrough(new DecompressionStream("gzip"))).blob() : data;
   const header=new DataView(await file.slice(0,4).arrayBuffer()).getUint32(0);
-  // WebAssembly magic or the two-byte padded ZIP header of the bundled MediaPipe task.
-  if (header!==(url.endsWith(".wasm") ? 0x0061736d : 0x0000504b)) throw new Error("Invalid hand asset");
-  return file;
+  if (url.endsWith(".wasm") && header===0x0061736d) return file;
+  if (url.endsWith(".task")) {
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const task=header===0x574e5431 ? restoreWeights(bytes) : bytes;
+    if (task.length>6 && new DataView(task.buffer,task.byteOffset).getUint32(2)===0x504b0304) return task;
+  }
+  throw new Error("Invalid hand asset");
 }
 
 export async function createHandModel(onProgress,networkReady) {
   const packed=typeof DecompressionStream==="function";
   if (!packed) await networkReady;
   const received=[0,0];
-  let last=-1,nearEnd;
-  const overlap=new Promise(resolve=>nearEnd=resolve);
+  let last=-1;
   const track=i=>(bytes,size)=>{
     received[i]=Math.min(1,bytes/size);
-    if (i===1 && received[i]>=.80) nearEnd();
-    // The compressed runtime accounts for roughly a third of the download.
-    const percent=Math.floor(66*received[0]+34*received[1]);
+    // Both compressed files now contribute roughly half the transfer.
+    const percent=Math.floor(54*received[0]+46*received[1]);
     if (percent!==last) onProgress?.(last=percent);
   };
   const vision=await import("./vision.mjs");
   const wasm=await vision.FilesetResolver.forVisionTasks(new URL("wasm",assets).href);
-  // Leave bandwidth for photos. Overlap the tail of the runtime with the next request.
+  // Start the runtime at low priority. Let the model join as soon as the page has arrived.
   const runtime=packed && wasm.wasmBinaryPath.endsWith("/vision_wasm_internal.wasm")
-    ? unpack(wasm.wasmBinaryPath,track(1),networkReady).catch(()=>null) : null;
-  const next=runtime ? Promise.all([networkReady,Promise.race([runtime,overlap])]) : networkReady;
+    ? unpack(wasm.wasmBinaryPath,track(1)).catch(()=>null) : null;
   const task=new URL("hand_landmarker.task",assets).href;
   const load=async()=>{
-    const data=packed ? await unpack(task,track(0),next).catch(()=>download(task,track(0))) : await download(task);
-    return new Uint8Array(await data.arrayBuffer());
+    if (packed) {
+      try { return await unpack(task,track(0),networkReady); }
+      catch { /* Fall back to the uncompressed model. */ }
+    }
+    return new Uint8Array(await (await download(task,track(0))).arrayBuffer());
   };
   const modelAssetBuffer=typeof ReadableStream==="function" ? new ReadableStream({
     async start(controller) {

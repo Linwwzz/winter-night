@@ -65,7 +65,7 @@ function drawSkeleton(ctx,hand,edges,w,h) {
 }
 
 async function startHandWorker(onProgress) {
-  const worker=window.winterHand || new Worker(new URL("./assets/hand-worker.js?v=stardust-15",document.baseURI));
+  const worker=window.winterHand || new Worker(new URL("./assets/hand-worker.js?v=swift-15.2",document.baseURI));
   window.winterHand=null;
   let pending;
   function finish(error,result) {
@@ -237,7 +237,7 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
       try { return await startHandWorker(progress); }
       catch { /* Use the main thread in browsers that cannot initialize MediaPipe in a worker. */ }
     }
-    const {createHandModel,detectHand}=await import("./assets/hand-model.mjs?v=stardust-15");
+    const {createHandModel,detectHand}=await import("./assets/hand-model.mjs?v=swift-15.2");
     const model=await createHandModel(progress);
     return {
       detect:(video,now)=>detectHand(model,video,now),
