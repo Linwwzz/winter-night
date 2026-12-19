@@ -64,7 +64,7 @@ export function bindEditor({samples,open,apply}) {
     const sources=custom ? draft.map(file=>{
       if (!previews.has(file)) previews.set(file,URL.createObjectURL(file));
       return previews.get(file);
-    }) : samples.map(item=>item.src);
+    }) : samples.map(item=>item.preview?.data || item.src);
     sources.forEach((src,i)=>{
       const item=document.createElement("li");
       const image=new Image();

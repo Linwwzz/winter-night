@@ -1,8 +1,12 @@
+import thumbnails from "./thumbs.js";
 import {bindEditor} from "./album.js";
 import {createParticles} from "./particles.js";
 import {bindCamera} from "./camera.js";
 import {bindMusic} from "./music.js";
 import {bindLetter,recordStory} from "./letter.js";
+
+// The page bundle (including all photo previews) has arrived. Free the connection for the hand model.
+window.winterHand?.postMessage({type:"start"});
 
 const $=id=>document.getElementById(id);
 const page=document.querySelector(".page");
@@ -22,16 +26,16 @@ function toggleGuide(open) {
 guideButton.addEventListener("click",()=>toggleGuide(guide.hidden));
 if (location.protocol==="file:") $("guide-note").textContent="双击夜空放烟花，长按树顶星星点灯";
 const photoAssets=[
-  {src:"./assets/fir.webp",title:"星星树"},
-  {src:"./assets/snowman.webp",title:"雪人来信"},
-  {src:"./assets/duck.webp",title:"雪地小鸭"},
-  {src:"./assets/penguin.webp",title:"冬日企鹅"},
-  {src:"./assets/cabin.webp",title:"雪夜木屋"},
-  {src:"./assets/ribbon.webp",title:"丝带礼物"},
-  {src:"./assets/lantern.webp",title:"林间灯火"},
-  {src:"./assets/cocoa.webp",title:"窗边热可可"}
+  {src:"./assets/fir.webp",preview:thumbnails.fir,title:"星星树"},
+  {src:"./assets/snowman.webp",preview:thumbnails.snowman,title:"雪人来信"},
+  {src:"./assets/duck.webp",preview:thumbnails.duck,title:"雪地小鸭"},
+  {src:"./assets/penguin.webp",preview:thumbnails.penguin,title:"冬日企鹅"},
+  {src:"./assets/cabin.webp",preview:thumbnails.cabin,title:"雪夜木屋"},
+  {src:"./assets/ribbon.webp",preview:thumbnails.ribbon,title:"丝带礼物"},
+  {src:"./assets/lantern.webp",preview:thumbnails.lantern,title:"林间灯火"},
+  {src:"./assets/cocoa.webp",preview:thumbnails.cocoa,title:"窗边热可可"}
 ];
-const names={gift:"红色粒子圣诞礼盒与绿色蝴蝶结",tree:"由发光粒子组成的圣诞树",scatter:"散开的发光粒子",heart:"由发光粒子组成的爱心"};
+const names={text:"发光粒子文字",gift:"红色粒子圣诞礼盒与绿色蝴蝶结",tree:"由发光粒子组成的圣诞树",scatter:"散开的发光粒子",heart:"由发光粒子组成的爱心"};
 let messageTimer;
 function showStatus(text) {
   clearTimeout(messageTimer);
@@ -67,8 +71,10 @@ function updateHeartPhotos() {
     button.setAttribute("aria-label",`查看照片 ${i+1}`);
     const img=new Image();
     img.alt="";
-    img.src=photos[i].src;
+    img.src=photos[i].preview?.data || photos[i].src;
     button.append(img);
+    const item=photos[i];
+    if (item.preview) button.addEventListener("pointerdown",()=>prepareSample(item,"high"),{once:true});
     button.onclick=()=>{
       stopDemo();
       showNextPhoto(i);
@@ -82,6 +88,8 @@ updateHeartPhotos();
 try {
   particles=createParticles(field,reduced,musicPosition);
 } catch (error) {
+  document.getElementById("arrival")?.remove();
+  delete page.dataset.opening;
   field.innerHTML='<p class="fallback">此浏览器暂时无法绘制粒子。<br>请用启用 WebGL 的浏览器打开。</p>';
   document.querySelectorAll(".segments button").forEach(button=>button.disabled=true);
   console.error(error);
@@ -97,6 +105,50 @@ function chooseMode(mode) {
   });
   particles.mode(mode);
 }
+
+const preferences=$("preferences"),wordInput=$("particle-text");
+let words="圣诞快乐";
+const settingsKeys=["sky","trail","lens"];
+try {
+  if (!location.hash.includes("wish=") && !document.querySelector('meta[name="winter-wish"]').content)
+    words=localStorage.getItem("winter-words")?.slice(0,16) || words;
+} catch {}
+function save(key,value) {
+  try { localStorage.setItem("winter-"+key,value); } catch {}
+}
+for (const key of settingsKeys) {
+  const control=$(key+"-switch");
+  try { control.checked=localStorage.getItem("winter-"+key)!=="off"; } catch {}
+  const apply=()=>{if(particles) particles.options[key]=control.checked;};
+  apply();
+  control.onchange=()=>{apply();save(key,control.checked?"on":"off");};
+}
+$("settings").onclick=()=>{
+  stopDemo();
+  toggleGuide(false);
+  if (!$("lesson").hidden) $("end-lesson").click();
+  wordInput.value=words;
+  preferences.showModal();
+};
+$("close-settings").onclick=()=>preferences.close();
+function lightWords() {
+  particles.write(words);
+  names.text="粒子文字 · "+words;
+  chooseMode("text");
+  field.setAttribute("aria-label",names.text);
+}
+$("word-form").onsubmit=e=>{
+  e.preventDefault();
+  words=wordInput.value.trim() || "圣诞快乐";
+  save("words",words);
+  preferences.close();
+  lightWords();
+};
+$("watch-opening").onclick=()=>{
+  preferences.close();
+  startOpening();
+};
+if (!particles) $("settings").disabled=true;
 
 const canOpenGift=()=>page.dataset.mode==="gift" && page.dataset.album!=="open" && !document.querySelector("dialog[open]");
 document.querySelectorAll(".segments button").forEach(button=>{
@@ -128,6 +180,11 @@ function measureFrame() {
 photo.addEventListener("load",measureFrame);
 addEventListener("resize",measureFrame);
 
+// Before the first 3D frame the orbs have no screen position yet.
+function photoBounds(orb) {
+  return (orbs.hidden || !orb ? nextButton : orb).getBoundingClientRect();
+}
+
 // Keep the image undistorted as the circular crop opens into a full-size frame.
 function flyPhoto(open,source) {
   cancelAnimationFrame(frameId);
@@ -152,7 +209,7 @@ function flyPhoto(open,source) {
       return;
     }
     // On the way back the destination keeps moving with the particles and palm.
-    const orb=open ? source : (selectedOrb ?? nextButton).getBoundingClientRect();
+    const orb=open ? source : photoBounds(selectedOrb);
     const {full}=flight;
     flight.progress=t;
     // Keep zooming through the handoff from the moving orb to the opening frame.
@@ -205,7 +262,59 @@ function straighten(angle) {
   turn.onfinish=()=>turn=undefined;
 }
 
-function showNextPhoto(index=((pendingIndex??photoIndex)+1)%photos.length,direction=1) {
+// Use the embedded small photo while the original arrives. Tell the browser its
+// final display size before the flight so decoding cannot resize the gold frame.
+function prepareSample(item,priority) {
+  if (!item.preview || item.src.startsWith("data:")) return;
+  if (item.loading) {
+    if (priority==="high" && item.image.fetchPriority!==priority) item.image.fetchPriority=priority;
+    return item.loading;
+  }
+  const image=item.image=new Image();
+  image.decoding="async";
+  image.fetchPriority=priority;
+  // Let the browser pick the smaller full-size file when supported.
+  const picture=document.createElement("picture"),source=document.createElement("source");
+  source.type="image/avif";
+  source.srcset=item.src.replace(/\.webp$/, ".avif");
+  picture.append(source,image);
+  image.src=item.src;
+  return item.loading=image.decode().catch(error=>{
+    if (!image.currentSrc.endsWith(".avif")) throw error;
+    source.remove();
+    return image.decode();
+  }).then(()=>image.currentSrc,()=>{
+    item.loading=item.image=undefined;
+  });
+}
+function prefetchSample(item) {
+  if (navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType)) return;
+  prepareSample(item,"low");
+}
+function displayPhoto(item,index) {
+  const small=item.preview;
+  if (!small || item.src.startsWith("data:")) {
+    photo.removeAttribute("srcset");
+    photo.removeAttribute("sizes");
+    photo.src=item.src;
+    return;
+  }
+  const albumItems=photos;
+  photo.sizes=small.w+"px";
+  photo.srcset=small.data+" "+small.width+"w";
+  photo.src=small.data;
+  prepareSample(item,"high").then(src=>{
+    if (photoIndex!==index || photos!==albumItems || album.hidden) return;
+    if (src) {
+      photo.srcset=src+" "+small.w+"w";
+      photo.src=src;
+    }
+    for (const delta of [1,-1]) prefetchSample(photos[(index+delta+photos.length)%photos.length]);
+  });
+}
+
+const nextIndex=()=>((pendingIndex??photoIndex)+1)%photos.length;
+function showNextPhoto(index=nextIndex(),direction=1) {
   const opening=album.hidden || flight?.open===false || photoIndex<0;
   const orb=orbs.children[index];
   const angle=stopTurn();
@@ -215,13 +324,13 @@ function showNextPhoto(index=((pendingIndex??photoIndex)+1)%photos.length,direct
     photoIndex=index;
     pendingIndex=undefined;
     selectOrb(orb);
-    photo.src=item.src;
+    displayPhoto(item,index);
     photo.alt=item.title;
     $("photo-title").textContent=item.title;
     $("photo-count").textContent=`${index+1} / ${photos.length}`;
   }
   if (opening) {
-    const source=(orb ?? nextButton).getBoundingClientRect();
+    const source=photoBounds(orb);
     page.dataset.album="open";
     orbs.inert=true;
     particles?.album(true);
@@ -234,7 +343,8 @@ function showNextPhoto(index=((pendingIndex??photoIndex)+1)%photos.length,direct
   } else if (reduced.matches || flight) {
     display();
   } else {
-    // Swap the picture and caption together while the frame is edge-on.
+    // Fetch during the turn, then swap the picture and caption together edge-on.
+    prepareSample(item,"high");
     pendingIndex=index;
     turn=card.animate([{transform:angle},{transform:tilt(-90*direction)}],
       {duration:angle==="none" ? 135 : 110,easing:"ease-in",fill:"forwards"});
@@ -246,6 +356,10 @@ function showNextPhoto(index=((pendingIndex??photoIndex)+1)%photos.length,direct
   }
 }
 
+nextButton.addEventListener("pointerenter",e=>{
+  if (e.pointerType==="mouse") prefetchSample(photos[nextIndex()]);
+});
+nextButton.addEventListener("pointerdown",()=>prepareSample(photos[nextIndex()],"high"));
 nextButton.addEventListener("click",()=>{
   stopDemo();
   showNextPhoto();
@@ -316,7 +430,7 @@ immerse.addEventListener("click",()=>setImmersive(true));
 function wake() {
   clearTimeout(hideTimer);
   delete page.dataset.idle;
-  if (recording || reduced.matches || !page.hasAttribute("data-demo")) return;
+  if (recording || reduced.matches || page.hasAttribute("data-opening") || !page.hasAttribute("data-demo")) return;
   hideTimer=setTimeout(()=>{
     if (!guide.hidden || page.dataset.camera || document.querySelector("dialog[open],button:focus-visible") ||
         page.hasAttribute("data-immersive") || !page.hasAttribute("data-demo")) return;
@@ -361,6 +475,7 @@ addEventListener("keydown",e=>{
     if (e.key==="Escape") recording.cancel();
     return;
   }
+  if (e.key==="Escape" && opening) { skipOpening(); return; }
   if (e.key.toLowerCase()==="r" && particles) { replay(); return; }
   if (e.key==="Escape" && !$("lesson").hidden) { $("end-lesson").click(); return; }
   const immersive=page.hasAttribute("data-immersive");
@@ -407,10 +522,20 @@ const hands=bindCamera({
     if (state==="close") closeAlbum();
     else if (state==="photo") showNextPhoto(particles?.aimed);
     else if (state==="unbox") particles?.openGift();
+    else if (state==="pair") {
+      chooseMode("heart");
+      particles?.pairHeart();
+    }
     else chooseMode(state);
   },
-  orient:(x,y,zoom)=>particles?.orient(x,y,zoom),
-  aim:(tip,reset)=>particles?.aim(document.querySelector("dialog[open]") ? null : tip,reset),
+  orient:(x,y,zoom,twist)=>particles?.orient(x,y,zoom,twist),
+  aim(tip,reset) {
+    const previous=particles?.aimed;
+    const selected=particles?.aim(document.querySelector("dialog[open]") ? null : tip,reset);
+    const current=particles?.aimed;
+    if (current!==undefined && current!==previous) prefetchSample(photos[current]);
+    return selected;
+  },
   meteors:()=>particles?.meteors()
 });
 if (!particles) $("replay").disabled=true;
@@ -426,17 +551,22 @@ function lightTree() {
   if (christmas) particles.firework(.53,.19,2.24);
 }
 const demo=[
-  [4200,()=>{chooseMode("gift");particles.openGift();}],
+  [4200,()=>{
+    chooseMode("gift");
+    particles.openGift();
+    prefetchSample(photos[0]);
+  }],
   [6500,()=>{chooseMode("heart");if (christmas) particles.meteors();}],
   [4200,()=>showNextPhoto()],
   [3150,()=>showNextPhoto()],
   [3150,()=>closeAlbum()],
-  [2020,()=>chooseMode("scatter")],
+  [1690,lightWords],
+  [4150,()=>chooseMode("scatter")],
   [3590,()=>{chooseMode("tree");if (christmas) lightTree();}]
 ];
 
 function queueDemo() {
-  if (document.hidden || $("stationery").open || !page.hasAttribute("data-demo") || demoTimer!==undefined) return;
+  if (opening || document.hidden || $("stationery").open || !page.hasAttribute("data-demo") || demoTimer!==undefined) return;
   const [delay,show]=sequence[demoStep];
   const wait=remaining??delay;
   remaining=undefined;
@@ -459,7 +589,37 @@ function pauseDemo() {
   clearTimeout(demoTimer);
   demoTimer=undefined;
 }
+let opening=false;
+function finishOpening() {
+  if (!opening) return;
+  opening=false;
+  delete page.dataset.opening;
+  particles.endOpening();
+  save("intro-seen","1");
+}
+function startOpening() {
+  stopDemo();
+  chooseMode("tree");
+  toggleGuide(false);
+  if (!$("lesson").hidden) $("end-lesson").click();
+  if (reduced.matches) { begin(demo); return; }
+  opening=true;
+  page.dataset.opening="";
+  page.dataset.demo="";
+  particles.opening(()=>{
+    finishOpening();
+    begin(demo);
+  });
+}
+function skipOpening() {
+  if (!opening) return;
+  finishOpening();
+  begin(demo);
+}
+$("skip").onclick=skipOpening;
+field.addEventListener("pointerdown",skipOpening);
 function stopDemo() {
+  finishOpening();
   pauseDemo();
   remaining=undefined;
   delete page.dataset.demo;
@@ -563,12 +723,16 @@ $("replay").onclick=replay;
 if (!particles) $("letter").disabled=true;
 const greeting=particles && bindLetter({
   snapshot:()=>particles.snapshot(),
-  pause:pauseDemo,resume:queueDemo,
+  pause:()=>{if (opening) skipOpening();pauseDemo();},resume:queueDemo,
   preview:showStory,
   library:()=>library===photoAssets ? [] : library,
   muted:()=>$("music").getAttribute("aria-pressed")!=="true"
 });
+const openingRequested=page.hasAttribute("data-opening");
+delete page.dataset.opening;
 if (particles && greeting) showStory(greeting);
+else if (particles && openingRequested && !reduced.matches) startOpening();
 else if (particles && location.hash==="#heart-demo") chooseMode("heart");
 else if (particles && location.hash==="#photo-demo") { chooseMode("gift"); begin(demo,2); }
 else if (particles) replay();
+window.winterStart?.();

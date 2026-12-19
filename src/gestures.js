@@ -301,8 +301,8 @@ export function gestureLatch(onGesture,onProgress) {
     const votes=recent.filter(frame=>frame.state===state);
     const delay=state==="ready" ? 0 : state==="missing" ? 300 :
       state==="neutral" ? (latched==="heart" ? 650 : 165) : extra+(
-      state==="gift" ? 235 : state==="photo" ? 215 :
-      state==="tree" ? (latched==="missing" ? 360 : 225) : 185);
+      state==="gift" ? 205 : state==="photo" ? (contact && tipGap!=null && gap<.17 ? 175 : 215) :
+      state==="tree" ? (latched==="missing" ? 315 : 200) : 165);
     if (onProgress && state!==latched && votes.length>=2 && delay && !(state==="photo" && photoLocked)) {
       const held=now-(state===candidate ? since : votes[0].now);
       onProgress(state,Math.min(.92,votes.length/3,held/delay));
@@ -334,5 +334,61 @@ export function gestureLatch(onGesture,onProgress) {
       if (state!=="neutral" && state!=="missing" && state!=="ready") onGesture(state);
     }
     return latched;
+  };
+}
+
+// Project both hands onto the line between their palms. Ordering by position
+// keeps mirror mode and changes in the detector's result order equivalent.
+export function handPair(a,b,ratio) {
+  if (a.palm.x>b.palm.x) [a,b]=[b,a];
+  const left=a.points,right=b.points;
+  const dx=(b.palm.x-a.palm.x)*ratio,dy=b.palm.y-a.palm.y;
+  const span=Math.hypot(dx,dy),angle=Math.atan2(dy,dx);
+  const extent=p=>Math.max(distance(p[0],p[9],ratio),distance(p[5],p[17],ratio));
+  const small=extent(left),large=extent(right),unit=(small+large)*.5;
+  if (unit<.035 || span<.76*unit || Math.min(small,large)<.43*Math.max(small,large)) return;
+  const across=(p,q)=>((p.x-q.x)*ratio*dx+(p.y-q.y)*dy)/span;
+  const down=(p,q)=>((p.y-q.y)*dx-(p.x-q.x)*ratio*dy)/span;
+  const gap=i=>distance(left[i],right[i],ratio)/unit;
+  const inward=i=>across(left[i],a.palm)>.15*unit && across(b.palm,right[i])>.15*unit;
+  // Two contacts and an open space between them distinguish a heart from
+  // fingertips touching in a clap, fists, prayer hands or two single pinches.
+  const top=gap(8)<=gap(12) ? 8 : 12;
+  const shape=Math.abs(angle)<.77 && gap(4)<.65 && gap(top)<.65 &&
+    gap(4)+gap(top)<1.04 && inward(4) && inward(top) &&
+    [left,right].every(p=>down(p[4],p[top])>.37*unit &&
+      down(p[4],p[top])<2.35*unit && distance(p[4],p[top],ratio)>.49*unit) &&
+    distance(left[5],right[5],ratio)>unit*.85;
+  return {heart:shape,span,angle,x:1-a.palm.x-b.palm.x,y:1-a.palm.y-b.palm.y};
+}
+
+export function pairTracker() {
+  let first,prev,last=-Infinity,since,count=0,latched=false,apart;
+  return (pair,now)=>{
+    if (!pair) return now-last<230 ? {releasing:true} : null;
+    if (now-last>=230) {
+      first=pair;
+      prev={zoom:1,twist:0};
+      apart=undefined;
+      count=0;
+      latched=false;
+    }
+    last=now;
+    const held=pair.heart;
+    let trigger=false;
+    if (held) {
+      if (!count++) since=now;
+      if (!latched && count>=3 && now-since>=165) trigger=latched=true;
+      apart=undefined;
+    } else {
+      apart??=now;
+      if (now-apart>110) count=0;
+      if (now-apart>330) latched=false;
+    }
+    const zoom=1+(pair.span/first.span-1)*.87;
+    const twist=Math.max(-.86,Math.min(.86,(pair.angle-first.angle)*1.56));
+    prev={zoom:(prev.zoom??1)*.44+.56*Math.max(.66,Math.min(1.36,zoom)),twist:(prev.twist||0)*.44+.56*twist};
+    return {trigger,heart:latched,progress:latched ? 1 : held ? Math.min(.95,(now-since)/165) : 0,
+      zoom:held || latched ? 1 : prev.zoom,twist:held || latched ? 0 : prev.twist};
   };
 }

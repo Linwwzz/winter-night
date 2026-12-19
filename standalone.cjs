@@ -11,9 +11,13 @@ for (const name of ["fir","snowman","duck","penguin","cabin","ribbon","lantern",
   app=app.replaceAll(asset,"data:image/webp;base64,"+source);
 }
 if (/<\/script/i.test(app) || /<\/style/i.test(css)) throw new Error("Invalid inline asset");
-const html=read("index.html")
+const page=read("src/page.html").replace("<!-- screen -->",()=>"<style>"+read("style.css")+"</style>");
+fs.writeFileSync(path.join(root,"index.html"),page);
+const html=page
+  .replace(/<script data-warm>[\s\S]*?<\/script>/,"")
   .replace(/<script data-preview>.*?<\/script>/,"")
-  .replace(/<link rel="stylesheet" href="\.\/style\.css\?v=[^"]+">/,()=>"<style>"+css+"</style>")
-  .replace(/<script defer src="\.\/app\.js\?v=[^"]+"><\/script>/,"")
+  .replace(/<link rel="preload" [^>]+>/,"")
+  .replace(/<style>[\s\S]*?<\/style>/,()=>"<style>"+css+"</style>")
+  .replace(/<script defer fetchpriority="high" src="\.\/app\.js\?v=[^"]+"[^>]*><\/script>/,"")
   .replace("</body>",()=>"<script>"+app+"</script>\n</body>");
 fs.writeFileSync(path.join(root,"冬夜来信-双击预览.html"),html);

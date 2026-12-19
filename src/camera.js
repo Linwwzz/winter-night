@@ -1,4 +1,4 @@
-import {calibration, classify, gestureTracker, handSupport, palmSize} from "./gestures.js";
+import {calibration, classify, gestureTracker, handSupport, palmSize, handPair, pairTracker} from "./gestures.js";
 
 const instructions = {
   tree:"握拳 · 聚成树", scatter:"张开手掌 · 散开", gift:"伸出三指 · 礼盒", unbox:"单竖食指 · 开盒",
@@ -8,7 +8,7 @@ const instructions = {
 
 const fingers=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[17,0]];
 
-function drawHand(ctx,hand,ratio,edges) {
+function drawHand(ctx,hand,ratio,edges,second) {
   const canvas=ctx.canvas;
   ctx.clearRect(0,0,canvas.width,canvas.height);
   if (!hand) return;
@@ -18,6 +18,11 @@ function drawHand(ctx,hand,ratio,edges) {
     canvas.width=w;
     canvas.height=h;
   }
+  drawSkeleton(ctx,hand,edges,w,h);
+  if (second) drawSkeleton(ctx,second.hand,second.edges,w,h);
+}
+
+function drawSkeleton(ctx,hand,edges,w,h) {
   ctx.beginPath();
   for (const chain of fingers) {
     const root=hand[chain[0]];
@@ -58,7 +63,8 @@ function drawHand(ctx,hand,ratio,edges) {
 }
 
 async function startHandWorker(onProgress) {
-  const worker=new Worker(new URL("./assets/hand-worker.js?v=stardust-13",document.baseURI));
+  const worker=window.winterHand || new Worker(new URL("./assets/hand-worker.js?v=stardust-14",document.baseURI));
+  window.winterHand=null;
   let pending;
   function finish(error,result) {
     pending?.(error,result);
@@ -222,7 +228,7 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
       try { return await startHandWorker(progress); }
       catch { /* Use the main thread in browsers that cannot initialize MediaPipe in a worker. */ }
     }
-    const {createHandModel,detectHand}=await import("./assets/hand-model.mjs?v=stardust-13");
+    const {createHandModel,detectHand}=await import("./assets/hand-model.mjs?v=stardust-14");
     const model=await createHandModel(progress);
     return {
       detect:(video,now)=>detectHand(model,video,now),
@@ -240,7 +246,8 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
 
   // Prepare the detector after first paint. Camera access still requires the button.
   const card=document.querySelector('meta[name="winter-wish"]').content || new URLSearchParams(location.hash.slice(1)).has("wish");
-  if (!card && isSecureContext && location.protocol!=="file:" && navigator.mediaDevices?.getUserMedia &&
+  if (window.winterHand) useModel().catch(()=>{});
+  else if (!card && isSecureContext && location.protocol!=="file:" && navigator.mediaDevices?.getUserMedia &&
       !navigator.connection?.saveData && !/2g/.test(navigator.connection?.effectiveType)) {
     requestAnimationFrame(()=>useModel().catch(()=>{}));
   }
@@ -266,7 +273,7 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
     useModel().catch(()=>{});
     try {
       const readyStream=await navigator.mediaDevices.getUserMedia({
-        audio:false, video:{facingMode:"user",width:{ideal:640},height:{ideal:480},frameRate:{ideal:24}}
+        audio:false, video:{facingMode:"user",width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}}
       });
       if (serial!==request) {
         readyStream.getTracks().forEach(track=>track.stop());
@@ -295,9 +302,9 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
         showStatus("摄像头已断开。");
       },{once:true});
 
-      let lastCheck=0, lastRatio=0, lastFrame=0;
+      let lastCheck=-Infinity,latest=0,cost=0, lastRatio=0, lastFrame=0;
       let reference=0, samples=0, lastHand=0, misses=0, view=1;
-      let track,pending,amount,heartSince,heartFired=false;
+      let track,pending,amount,heartSince,heartFired=false,pairs=pairTracker(),paired=false;
       resetTrack=()=>{
         track=gestureTracker(onGesture,trackPose,personal);
         samples=0;
@@ -310,12 +317,13 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
         amount=value;
       }
       async function detect(now) {
+        const started=performance.now();
         processing=true;
         try {
-          let hand,world,edges,light;
+          let hand,world,edges,light,second;
           const ratio=video.videoWidth/video.videoHeight;
           try {
-            ({hand,world,edges,light}=await model.detect(cameraFrame(view),now));
+            ({hand,world,edges,light,second}=await model.detect(cameraFrame(view),now));
           } catch (error) {
             if (!model.worker || serial!==request) throw error;
             model.close();
@@ -327,6 +335,7 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
           if (serial!==request || document.hidden || ratio!==video.videoWidth/video.videoHeight) return;
           if (ratio!==lastRatio) {
             lastRatio=ratio;
+            pairs=pairTracker();
             resetTrack();
           }
           // Retry a distant hand on a centre crop, still only one inference per frame.
@@ -345,15 +354,41 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
               };
               hand.forEach(restore);
               edges?.forEach(restore);
-              if (nearEdge) view=1;
+              second?.hand.forEach(restore);
+              second?.edges?.forEach(restore);
+              if (nearEdge || second) view=1;
             }
           }
           const support=hand && handSupport(hand,world,edges);
           if (support) support.light=light;
-          if (hand || now-lastHand>110) drawHand(overlay,hand,ratio,edges);
+          if (hand || now-lastHand>110) drawHand(overlay,hand,ratio,edges,second);
           pending=null;
           const size=hand ? palmSize(hand,ratio) : 0;
           const advice=!hand ? instructions.missing : light<38 ? "光线偏暗，请补光" : size<.075 ? "手掌靠近一点" : "";
+          const pair=support && second && handPair(support,handSupport(second.hand,second.world,second.edges),ratio);
+          if (measure && pair) {
+            showLesson(Number(lesson.dataset.step),0,"校准时请只伸出一只手");
+            return;
+          }
+          const duo=!measure && pairs(pair,now);
+          if (duo) {
+            if (duo.releasing) return;
+            if (!paired) { aim(null,true); highlight(null); releaseHeart=false; }
+            paired=true;
+            if (duo.trigger) onGesture("pair");
+            if (duo.heart) highlight("heart");
+            else highlight(null);
+            feed.toggleAttribute("data-confirmed",duo.heart);
+            feed.style.setProperty("--progress",duo.progress);
+            indicator.textContent=duo.heart ? "双手比心 · 爱心" : pair.heart ? "双手比心 · 请保持" : "双手拉伸或旋转";
+            orient(pair.x,pair.y,duo.zoom,duo.twist);
+            return;
+          }
+          if (paired) {
+            paired=false;
+            resetTrack();
+            orient(0,0);
+          }
           if (measure) {
             const {step,progress,profile}=measure(support,ratio,now);
             feed.style.setProperty("--progress",progress);
@@ -424,18 +459,30 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
           showStatus("手势识别已中断，可以重新开启。");
           console.error(error);
         } finally {
+          const ms=performance.now()-started;
+          if (ms<180) cost+=.2*(ms-cost);
           processing=false;
+          // At most one pending timestamp. Sample the newest pixels, never a queue of bitmaps.
+          if (latest && serial===request && !document.hidden && video.readyState>=2 &&
+              performance.now()-latest<58 && model.worker && cost<54) {
+            lastCheck=latest;
+            latest=0;
+            void detect(lastCheck);
+          } else latest=0;
         }
       }
       function loop(now) {
         if (serial!==request) return;
         frame=schedule(loop);
-        if (!document.hidden && !processing && video.readyState>=2 && video.videoWidth && video.videoHeight && now-lastCheck>=61) {
+        // Follow actual camera frames. A fixed 61 ms interval discarded alternate 24 Hz frames.
+        const interval=model.worker ? (cost<54 ? 21 : Math.min(96,cost*1.12)) : Math.max(39,Math.min(96,cost*2.1));
+        if (!document.hidden && video.readyState>=2 && video.videoWidth && video.videoHeight && now-lastCheck>=interval) {
           if (!videoFrames) {
             const count=video.getVideoPlaybackQuality?.().totalVideoFrames;
             if (count && count===lastFrame) return;
             lastFrame=count;
           }
+          if (processing) { if (videoFrames) latest=now; return; }
           lastCheck=now;
           void detect(now);
         }

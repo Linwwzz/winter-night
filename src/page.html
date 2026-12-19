@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#04090c">
+<meta name="winter-wish" content="">
+<meta name="winter-media" content="">
+<meta name="description" content="用手势把一棵粒子圣诞树散开、聚成爱心，或翻看冬日照片。">
+<title>冬夜来信 · 粒子圣诞树</title>
+<script data-preview>if(location.protocol==="file:") location.replace("./冬夜来信-双击预览.html"+location.hash)</script>
+<link rel="icon" href="data:,">
+<link rel="preload" href="./app.js?v=stardust-14" as="script" fetchpriority="high">
+<script data-warm>
+if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.getUserMedia &&
+    !new URLSearchParams(location.hash.slice(1)).has("wish") && !navigator.connection?.saveData &&
+    !/2g/.test(navigator.connection?.effectiveType) && window.Worker && window.OffscreenCanvas && window.createImageBitmap) {
+  try {
+    const worker=new Worker("./assets/hand-worker.js?v=stardust-14");
+    window.winterHand=worker;
+    worker.onerror=()=>{worker.terminate(); window.winterHand=null};
+  } catch {}
+}
+</script>
+<!-- screen -->
+<script defer fetchpriority="high" src="./app.js?v=stardust-14" onerror="document.getElementById('retry').hidden=false"></script>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="stars-icon" viewBox="0 0 24 24"><path d="M9.5 4.5C10.5 11 11 12 17 13c-6 1-6.5 2-7.5 8.5C8.5 15 8 14 2 13c6-1 6.5-2 7.5-8.5ZM18 2v6m-3-3h6m-2 12v4m-2-2h4"/></symbol>
+  <symbol id="letter-icon" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="15" rx="2"/><path d="m3 6 9 7 9-7M3 19l6-7m12 7-6-7"/></symbol>
+  <symbol id="expand-icon" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+  <symbol id="shrink-icon" viewBox="0 0 24 24"><path d="M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5"/></symbol>
+  <symbol id="camera-icon" viewBox="0 0 24 24"><path d="M4 6h4l2-3h4l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+  <symbol id="tree-icon" viewBox="0 0 24 24"><path d="m12 2 5.5 7H15l4 5h-3l4 5H4l4-5H5l4-5H6.5L12 2Zm0 17v3"/></symbol>
+  <symbol id="scatter-icon" viewBox="0 0 24 24"><path d="M12 3h.01M5 6h.01M19 6h.01M3 12h.01M12 12h.01M21 12h.01M5 18h.01M19 18h.01M12 21h.01" stroke-width="2.7"/></symbol>
+  <symbol id="gift-icon" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="4" rx="1"/><path d="M4 11v10h16V11M12 7v14M12 7C5 7 4 5 5 3s6-1 7 4c1-5 6-6 7-4s0 4-7 4Z"/></symbol>
+  <symbol id="heart-icon" viewBox="0 0 24 24"><path d="m12 20-8.1-8.2a4.9 4.9 0 0 1 7-6.9L12 6l1.1-1.1a4.9 4.9 0 0 1 7 6.9L12 20Z"/></symbol>
+  <symbol id="photo-icon" viewBox="0 0 24 24"><rect x="6" y="4" width="15" height="15" rx="2"/><path d="M3 8v11a3 3 0 0 0 3 3h10m-9-7 4-4 4 4 2-2 3 3"/><circle cx="16.5" cy="8.5" r="1"/></symbol>
+  <symbol id="close-icon" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="sound-icon" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="mute-icon" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5"/></symbol>
+  <symbol id="hand-fist" viewBox="0 0 32 32">
+    <path d="M8 27v-2c-2-2-4-5-4-8v-4a3 3 0 0 1 3-3V8a2.5 2.5 0 0 1 5 0v4m0-4V6a2.5 2.5 0 0 1 5 0v7m0-6a2.5 2.5 0 0 1 5 0v6m0-4a2.5 2.5 0 0 1 5 0v8c0 4-2 6-4 8v2Z"/>
+    <path d="M7 10h7a3 3 0 0 1 0 6h-3q4 1 4 5m2-8a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0"/>
+  </symbol>
+  <symbol id="hand-palm" viewBox="0 0 32 32">
+    <path d="M12 28c-3-2-5-5-7-8l-3-5c-1-2 1-4 3-2l5 5L7 7a2 2 0 0 1 4-1l3 8-1-10a2 2 0 0 1 4 0l1 10 2-9a2 2 0 0 1 4 1l-2 9 3-5a2 2 0 0 1 4 2l-3 8c-1 4-2 6-5 8Z"/>
+    <path d="M10 18q6-2 8 3"/>
+  </symbol>
+  <symbol id="hand-index" viewBox="0 0 32 32">
+    <path d="M12 28v-2L5 16q-1-4 3-3l4 4V5a2.5 2.5 0 0 1 5 0v9q0-4 5-2v3q0-4 4-1v3q1-3 3 0v3q0 4-3 7v1Z"/>
+  </symbol>
+  <symbol id="hand-three" viewBox="0 0 32 32">
+    <path d="M10 28c-3-3-5-6-5-11a3 3 0 0 1 3-3h2L6 6a2 2 0 0 1 4-2l4 9-1-9a2 2 0 0 1 4-.5l1 10 3-9a2 2 0 0 1 4 1.5l-3 10a2.4 2.4 0 0 1 5 1v3c0 4-3 7-6 8H10M10 14h5a3 3 0 0 1 0 6h-5q4 1 4 4M22 16l-1 3a2.3 2.3 0 0 0 4.5 1l1-3"/>
+  </symbol>
+  <symbol id="hand-heart" viewBox="0 0 32 32">
+    <path d="M14 15 9 9a2 2 0 0 1 3-3l6 5m-9 9 12-11a2 2 0 0 1 3 3l-5 5m-8 1-2-1a3 3 0 0 0-4 4l7 8h9l5-7a2 2 0 0 0-3-3l-2 2m2-2a2.2 2.2 0 0 0-4-2l-2 2"/>
+    <path d="M21 7c-1-1-5-3-3-5q1.5-1.5 3 .5Q23 0 24.5 2C26 4 22 6 21 7Z" fill="currentColor" stroke="none"/>
+  </symbol>
+  <symbol id="hand-pinch" viewBox="0 0 32 32">
+    <path d="M10 28c-4-5-6-8-6-12a5 5 0 0 1 5-5h3a2 2 0 0 1 0 4H9q-2 4 2 5c3 1 6-3 4-6l-2-3-4-4c-2-2 0-5 3-3l6 6-1-6a2 2 0 0 1 4-1l2 8 1-4a2 2 0 0 1 4 1l-1 9c0 4-3 8-6 11Z"/>
+  </symbol>
+  <symbol id="hand-v" viewBox="0 0 32 32">
+    <path d="M10 28c-4-4-5-7-5-11a3 3 0 0 1 3-3h3L7 5a2 2 0 0 1 4-2l5 10 4-10a2 2 0 0 1 4 2l-4 10a2.2 2.2 0 0 0-4 1v2a2.3 2.3 0 0 0 4.5 0v-1a2.3 2.3 0 0 1 4.6 0v3c0 4-3 7-5 8H10M11 14h3a3 3 0 0 1 0 6h-4q4 1 4 4"/>
+  </symbol>
+</svg>
+<div class="page" data-mode="tree">
+  <canvas id="arrival" aria-hidden="true"></canvas>
+  <script data-arrival>
+  (()=>{
+    const canvas=document.getElementById("arrival"),ctx=canvas.getContext("2d");
+    const page=canvas.parentNode,hash=location.hash;
+    let seen=false;
+    try { seen=localStorage.getItem("winter-intro-seen")==="1"; } catch {}
+    if ((!hash && !seen || hash==="#intro") && !document.querySelector('meta[name="winter-wish"]').content) page.dataset.opening="";
+    const w=canvas.width=innerWidth,h=canvas.height=innerHeight;
+    for(let i=0;i<Math.min(640,180+w*h/3600);i++){
+      const x=Math.random()*w,y=Math.random()*h,r=Math.random();
+      ctx.fillStyle=i%4 ? "#abddff" : "#ffe3ab";
+      ctx.globalAlpha=.17+.78*r;
+      ctx.fillRect(x,y,.6+r,.6+r);
+      if(r>.966){ctx.globalAlpha=.44;ctx.fillRect(x-2,y,6,1);ctx.fillRect(x,y-2,1,6)}
+    }
+    const queue=e=>{
+      const control=e.target.closest("button");
+      if (control) window.winterChoice=control;
+      else if (e.target.id==="field" && page.hasAttribute("data-opening")) window.winterChoice=document.getElementById("skip");
+    };
+    page.addEventListener("click",queue);
+    window.winterStart=()=>{
+      page.removeEventListener("click",queue);
+      window.winterChoice?.click();
+      delete window.winterChoice;
+      delete window.winterStart;
+    };
+  })()
+  </script>
+  <header class="top">
+    <div class="wordmark">
+      <svg class="spark" viewBox="-16 -16 32 32" aria-hidden="true">
+        <path id="crystal-axis" d="M0-14V14M-4-11l4 4 4-4M-4 11l4-4 4 4"/>
+        <use href="#crystal-axis" transform="rotate(60)"/><use href="#crystal-axis" transform="rotate(120)"/>
+        <path d="M0-5 4.33-2.5v5L0 5l-4.33-2.5v-5Z" fill="currentColor"/>
+      </svg>冬夜来信
+    </div>
+    <div id="camera-feed" class="camera-feed" hidden>
+      <div class="camera-view">
+        <video id="camera-video" muted autoplay playsinline webkit-playsinline aria-label="摄像头预览"></video>
+        <canvas id="hand-points" aria-hidden="true"></canvas>
+      </div>
+      <div class="recognition">
+        <span id="camera-indicator">寻找手掌</span>
+        <div class="meter"><i></i></div>
+      </div>
+    </div>
+
+    <button id="settings" class="outline" title="场景设置与粒子文字" aria-label="场景设置与粒子文字" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg><span>设置</span></button>
+    <button id="letter" class="outline" title="写贺卡与保存画面" aria-label="写贺卡与保存画面" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#letter-icon"/></svg><span>写贺卡</span></button>
+    <button id="immerse" class="outline" title="沉浸模式（I）" aria-label="沉浸模式" aria-pressed="false"><svg aria-hidden="true"><use href="#stars-icon"/></svg><span>沉浸</span></button>
+    <button id="camera" class="outline" aria-pressed="false"><svg aria-hidden="true"><use href="#camera-icon"/></svg><span>开启手势</span></button>
+    <button id="fullscreen" class="outline" title="全屏显示"><svg aria-hidden="true"><use href="#expand-icon"/></svg><span>全屏显示</span></button>
+  </header>
+  <main class="stage" id="stage">
+    <div class="intro">
+      <div class="date" aria-hidden="true">December &nbsp; 2026</div>
+      <h1><span>Merry</span><em>Christmas</em></h1>
+      <p class="tagline">划过夜空，让星光跟着指尖走。</p>
+      <p id="wish" hidden><span id="recipient"></span><span id="blessing"></span></p>
+    </div>
+    <div class="scene">
+      <div id="field" class="field" role="img" aria-label="由发光粒子组成的圣诞树"></div>
+      <div id="heart-photos" class="heart-photos"></div>
+      <i id="finger" aria-hidden="true" hidden></i>
+    </div>
+    <section id="album" class="album" aria-label="冬日相册" hidden>
+      <figure id="photo-card">
+        <button id="close-photo" class="icon-button close-photo" aria-label="关闭照片"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
+        <img id="photo" alt="">
+        <figcaption>
+          <span id="photo-title"></span><span id="photo-count"></span>
+          <button class="upload" aria-haspopup="dialog">编辑相册</button>
+        </figcaption>
+      </figure>
+    </section>
+  </main>
+  <button id="skip" type="button">跳过开场<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 6 6 6-6 6m8-12 6 6-6 6"/></svg></button>
+  <p id="immersion-tip" role="status"></p>
+  <footer class="controls">
+    <div class="control-main">
+      <div class="segments" role="group" aria-label="粒子形态">
+        <button data-mode="tree" aria-pressed="true"><svg aria-hidden="true"><use href="#tree-icon"/></svg>聚成树</button>
+        <button data-mode="scatter" aria-pressed="false"><svg aria-hidden="true"><use href="#scatter-icon"/></svg>散开</button>
+        <button data-mode="gift" aria-pressed="false" title="选中礼盒后，单竖食指或再点一次开盒"><svg aria-hidden="true"><use href="#gift-icon"/></svg><span class="gift-label">礼盒</span><span class="unbox-label">开盒</span></button>
+        <button data-mode="heart" aria-pressed="false"><svg aria-hidden="true"><use href="#heart-icon"/></svg>爱心</button>
+      </div>
+      <button id="next-photo" class="outline" aria-expanded="false" aria-controls="album"><svg aria-hidden="true"><use href="#photo-icon"/></svg>翻照片</button>
+      <button class="choose" aria-label="自定义相册" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12h10m-5-5v10"/></svg><span><span class="long-label">自定义</span>相册</span></button>
+      <button id="gesture-toggle" class="outline" aria-label="手势提示" aria-expanded="false" aria-controls="gestures"><svg aria-hidden="true"><use href="#hand-palm"/></svg><span><span class="long-label">手势</span>提示</span></button>
+      <button id="music" class="outline" aria-label="开启音乐" aria-pressed="false"><svg aria-hidden="true"><use href="#mute-icon"/></svg><span class="long-label">开启</span>音乐</button>
+    </div>
+    <section id="gestures" class="guide" aria-label="手势提示" hidden>
+    <dl class="gestures">
+      <div><dt><svg aria-hidden="true"><use href="#hand-fist"/></svg>握拳</dt><dd>聚成树</dd></div>
+      <div><dt><svg aria-hidden="true"><use href="#hand-palm"/></svg>张开手掌</dt><dd>散开</dd></div>
+      <div class="gift-label" title="伸出食指、中指和无名指，收起拇指和小指"><dt><svg aria-hidden="true"><use href="#hand-three"/></svg>伸出三指</dt><dd>礼盒</dd></div>
+      <div class="unbox-label" title="只伸出食指，保持片刻"><dt><svg aria-hidden="true"><use href="#hand-index"/></svg>单竖食指</dt><dd>开盒</dd></div>
+      <div><dt><svg aria-hidden="true"><use href="#hand-heart"/></svg>指尖比心</dt><dd>聚成爱心</dd></div>
+      <div><dt><svg aria-hidden="true"><use href="#hand-pinch"/></svg>拇食指捏合</dt><dd>翻照片</dd></div>
+      <div><dt><svg aria-hidden="true"><use href="#hand-v"/></svg>剪刀手</dt><dd>关闭相册</dd></div>
+    </dl>
+    <div class="pair-note"><svg aria-hidden="true"><use href="#heart-icon"/></svg>双手比心点亮爱心<span>·</span>两手拉开或倾斜可缩放、旋转</div>
+    <div class="guide-actions">
+      <span id="guide-note">食指指向照片球，亮起后捏合打开</span>
+      <button id="calibrate" title="开启摄像头并校准手势">校准手势</button>
+      <button id="forget" hidden>重置</button>
+      <button id="replay" title="重新自动演示（R）">重看演示</button>
+    </div>
+    <div id="lesson" hidden>
+      <svg aria-hidden="true"><use href="#hand-palm"/></svg>
+      <div role="status"><strong></strong><span></span><progress max="1" value="0"></progress></div>
+      <button id="end-lesson">取消</button>
+    </div>
+    </section>
+    <p id="status" role="status"></p>
+  </footer>
+</div>
+<button id="retry" class="outline" hidden onclick="location.reload()">加载中断，点此重试</button>
+<div id="recording" hidden>
+  <span role="status"></span>
+  <button id="cancel-record" class="outline">取消录制</button>
+</div>
+<dialog id="preferences" aria-labelledby="settings-title">
+  <header>
+    <h2 id="settings-title">场景设置</h2>
+    <button class="icon-button" id="close-settings" aria-label="关闭设置"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
+  </header>
+  <form id="word-form">
+    <label for="particle-text">粒子文字</label>
+    <div class="word-row">
+      <input id="particle-text" maxlength="16" autocomplete="off" placeholder="圣诞快乐" aria-describedby="word-help">
+      <button type="submit" class="primary">点亮文字</button>
+    </div>
+    <p id="word-help">写下名字或祝福，最多 16 个字。只在这台设备上保存。</p>
+  </form>
+  <label class="switch-row">极光与流星<input id="sky-switch" type="checkbox" role="switch" checked></label>
+  <label class="switch-row">指尖光轨<input id="trail-switch" type="checkbox" role="switch" checked></label>
+  <label class="switch-row">镜头运镜与景深<input id="lens-switch" type="checkbox" role="switch" checked></label>
+  <div class="cinema-row"><span>雪夜开场<small>约 13 秒，随时可跳过</small></span><button id="watch-opening" class="outline">重看开场</button></div>
+</dialog>
+<dialog id="stationery" aria-labelledby="wish-title">
+  <header>
+    <h2 id="wish-title">写一张圣诞贺卡</h2>
+    <button class="icon-button" id="cancel-wish" aria-label="关闭贺卡"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
+  </header>
+  <form id="wish-form" autocomplete="off">
+    <label>送给<input id="to" maxlength="10" placeholder="收信人的名字（选填）"></label>
+    <label>祝福<input id="greeting" maxlength="24" placeholder="愿你岁岁平安，心中常有星光。"></label>
+    <div class="media-row">
+      <svg aria-hidden="true"><use href="#photo-icon"/></svg>
+      <span id="photo-info">示例照片</span>
+      <button type="button" id="use-album" hidden>用我的相册</button>
+      <button type="button" id="pick-photos">选照片</button>
+      <button type="button" id="clear-photos" aria-label="恢复示例照片" hidden>×</button>
+      <input id="card-photos" type="file" multiple accept="image/*" hidden>
+    </div>
+    <div class="media-row">
+      <svg aria-hidden="true"><use href="#sound-icon"/></svg>
+      <span id="song-info">铃儿响叮当</span>
+      <button type="button" id="pick-music">选音乐</button>
+      <button type="button" id="clear-music" aria-label="恢复默认音乐" hidden>×</button>
+      <input id="card-music" type="file" accept="audio/*" hidden>
+    </div>
+    <p id="wish-info" role="status">只有你在这里选的照片和音乐会随贺卡分享。素材在本机处理。</p>
+    <footer>
+      <button id="save-card" class="outline" type="button">导出贺卡</button>
+      <button class="outline" id="preview-card">预览贺卡</button>
+    </footer>
+    <div class="share-actions">
+      <button id="save-scene" type="button" title="保存当前画面和照片">保存画面</button>
+      <button id="record-card" type="button" hidden>导出竖屏视频</button>
+      <button id="copy-link" type="button" hidden>复制祝福链接</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="editor" aria-labelledby="editor-title">
+  <header>
+    <h2 id="editor-title">自定义相册</h2>
+    <button class="icon-button" id="cancel-edit" aria-label="取消编辑"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
+  </header>
+  <p>照片只保存在当前浏览器，前 21 张会化作光球，所有照片都可翻看。</p>
+  <div class="album-actions">
+    <button class="outline" id="add-images"><svg aria-hidden="true"><use href="#photo-icon"/></svg>添加照片</button>
+    <input id="upload" type="file" multiple accept="image/*" hidden>
+    <span id="edit-info" role="status"></span>
+  </div>
+  <ol id="photo-list" aria-label="相册顺序"></ol>
+  <footer>
+    <button id="reset-images">恢复示例</button>
+    <button class="outline" id="save-images">保存相册</button>
+  </footer>
+</dialog>
+</body>
+</html>

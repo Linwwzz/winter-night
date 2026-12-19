@@ -254,15 +254,17 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent})
       }
     }
   }
-  function draw(time,width,height,resolution,quality) {
+  function draw(time,width,height,resolution,quality,film) {
     cursor=0;
     sparkCount=quality<.8 ? 36 : 56;
     const wide=width/height>1.1, duration=wide ? 16 : 13;
-    const clock=time-flightStart+duration*.16, t=clock%duration;
-    const s=Math.min(1.06,Math.max(.47,width/1530),height/620);
-    const speed=(width+490*s)/duration;
-    const x=t*speed-207*s;
+    const movie=film<13;
+    const clock=movie ? film : time-flightStart+duration*.16, t=clock%duration;
+    const s=movie ? Math.min(1.98,width/525,height/392) : Math.min(1.06,Math.max(.47,width/1530),height/620);
+    const speed=movie ? (.50*width+251*s)/2.25 : (width+490*s)/duration;
+    const x=movie ? (t-1.68)*speed-230*s : t*speed-207*s;
     const altitude=u=>{
+      if (movie) return height*(.31+.076*Math.cos((u-1.68)*1.94)-.022*(u-3.7));
       const phase=u*7/duration;
       const base=height*((wide ? .186 : .233)+(wide ? .056 : .029)*Math.sin(phase+.5)+.016*Math.cos(phase*2));
       // Lift the team over the bow and the photo orbs on desktop.
@@ -273,9 +275,10 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent})
     uniforms.viewport.value.set(width,height);
     uniforms.unit.value=s*resolution;
     uniforms.flightTime.value=time;
-    const flip=Math.floor(clock/duration)%2;
+    const flip=movie ? 0 : Math.floor(clock/duration)%2;
     ctx.setTransform(flip ? -1 : 1,0,0,1,flip ? width : 0,0);
     const sky=transform();
+    if (!movie || t>1.5 && t<8.8) {
     ctx.save();
     ctx.translate(x,y);
     ctx.rotate(Math.atan2(altitude(t+.1)-y,.1*speed)*.55);
@@ -298,8 +301,27 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent})
       const px=x-49*s-speed*(t-u),py=altitude(u)+s*(19+Math.sin(i*22+t*3)*(3+22*a));
       dot(sky,px,py,i%13 ? 4 : 9,1,.70+.26*Math.cos(i),.23,1-a);
     }
+    }
+    if (movie && t>=3.93 && t<6.76) {
+      // A single tumbling gift follows a parabolic arc from the runner to the foot of the tree.
+      const age=t-3.93;
+      const u=Math.min(1,age/1.65);
+      const launch=altitude(3.93)+17*s;
+      const ground=height*(.5+2.43*uScale.value.x/7.2);
+      const stride=.082*width;
+      const px=width*.5+stride*u*(1.-u);
+      const py=launch+(ground-launch)*u*u;
+      ctx.save();
+      ctx.translate(px,py);
+      if (u<1) {
+        const zoom=(1+2.25*u)*s;
+        ctx.scale(zoom,zoom);
+        parcel(u,0,paper[0],zoom/s);
+      } else firework(transform(),(age-1.65)/1.18,0,Math.min(.47*width,.41*height),paper[0]);
+      ctx.restore();
+    }
     // Keep the last gift alive across a turn, in its original direction of flight.
-    for (let pass=0;pass<=(t<fallTime+burstTime ? 1 : 0);pass++) {
+    if (!movie) for (let pass=0;pass<=(t<fallTime+burstTime ? 1 : 0);pass++) {
       const elapsed=t+pass*duration;
       if (pass) ctx.setTransform(flip ? 1 : -1,0,0,1,flip ? 0 : width,0);
       for (let i=Math.floor(Math.min(duration,elapsed)*4.4/(2*Math.PI));i>=1;i--) {
@@ -336,9 +358,9 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent})
   return {
     draw,
     fly(time) { flightStart=time; },
-    burst(x,y,stamp) {
+    burst(x,y,stamp,index=Math.floor(Math.random()*paper.length)) {
       if (bursts.length>=3) bursts.shift();
-      bursts.push({x,y,stamp,index:Math.floor(Math.random()*paper.length)});
+      bursts.push({x,y,stamp,index});
     }
   };
 }

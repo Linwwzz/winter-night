@@ -91,19 +91,21 @@ export function fingerContours({data,width:w,height:h},hand) {
 let context;
 export function detectHand(model,image,now) {
   const result=model.detectForVideo(image,now);
-  const hand=result.landmarks[0],world=result.worldLandmarks[0];
+  const [hand,other]=result.landmarks;
   if (!hand) return {hand};
+  const frame={hand,world:result.worldLandmarks[0]};
+  if (other) frame.second={hand:other,world:result.worldLandmarks[1]};
   let pixels=image;
   if (!(image instanceof ImageData)) {
     // Desktop workers receive a frozen bitmap. Read that same frame once.
     const w=image.videoWidth||image.width,h=image.videoHeight||image.height;
-    if (!w || !h) return {hand,world};
+    if (!w || !h) return frame;
     try {
       if (!context) {
         const canvas=typeof OffscreenCanvas==="function" ? new OffscreenCanvas(w,h) : document.createElement("canvas");
         context=canvas.getContext("2d",{willReadFrequently:true});
       }
-      if (!context) return {hand,world};
+      if (!context) return frame;
       if (context.canvas.width!==w || context.canvas.height!==h) {
         context.canvas.width=w;
         context.canvas.height=h;
@@ -112,9 +114,10 @@ export function detectHand(model,image,now) {
       pixels=context.getImageData(0,0,w,h);
     } catch {
       // A browser may support landmark tracking but block pixel readback.
-      return {hand,world};
+      return frame;
     }
   }
+  if (frame.second) frame.second.edges=fingerContours(pixels,other);
   // Sample the palm, not the sky, screen or window behind it.
   let total=0,samples=0;
   for (const i of [5,9,13,17]) {
@@ -127,5 +130,5 @@ export function detectHand(model,image,now) {
       samples++;
     }
   }
-  return {hand,world,edges:fingerContours(pixels,hand),light:samples ? total/samples : undefined};
+  return {...frame,edges:fingerContours(pixels,hand),light:samples ? total/samples : undefined};
 }

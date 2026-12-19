@@ -1,4 +1,6 @@
 const http = require("node:http");
+const {createGzip} = require("node:zlib");
+const {pipeline} = require("node:stream");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -9,9 +11,9 @@ if (!host) {
   console.error("Connect this PC to Wi-Fi or Ethernet and try again.");
   process.exit(1);
 }
-const port = Number(process.env.WINTER_PREVIEW_PORT || 48175);
+const port = Number(process.env.WINTER_PREVIEW_PORT || 48176);
 const prefix = "/winter-night/";
-const appId = "winter-night-particles";
+const appId = "winter-night-particles-14";
 const shouldOpen = process.argv.includes("--open");
 
 function findLANAddress() {
@@ -29,7 +31,7 @@ function findLANAddress() {
 const types = {
   ".html":"text/html; charset=utf-8", ".css":"text/css; charset=utf-8",
   ".js":"text/javascript; charset=utf-8", ".mjs":"text/javascript; charset=utf-8",
-  ".wasm":"application/wasm", ".webp":"image/webp", ".task":"application/octet-stream", ".gz":"application/gzip"
+  ".wasm":"application/wasm", ".webp":"image/webp", ".avif":"image/avif", ".task":"application/octet-stream", ".gz":"application/gzip"
 };
 
 const server = http.createServer((req,res)=>{
@@ -45,17 +47,19 @@ const server = http.createServer((req,res)=>{
   if (!file.startsWith(__dirname+path.sep) || !type) { res.writeHead(404).end(); return; }
   fs.stat(file,(error,info)=>{
     if (error || !info.isFile()) { res.writeHead(404).end(); return; }
-    const tag='W/"'+info.size+'-'+info.mtimeMs+'"';
+    const gzip=type.startsWith("text/") && /(?:^|,)\s*gzip\s*(?:,|$)/i.test(req.headers["accept-encoding"] || "");
+    if (type.startsWith("text/")) res.setHeader("Vary","Accept-Encoding");
+    const tag='W/"'+info.size+'-'+info.mtimeMs+(gzip ? '-gz' : '')+'"';
     res.setHeader("ETag",tag);
     res.setHeader("Cache-Control","no-cache");
     res.setHeader("X-Preview-App",appId);
     if (req.headers["if-none-match"]===tag) { res.writeHead(304).end(); return; }
-    res.writeHead(200,{"Content-Type":type,"Content-Length":info.size});
+    res.setHeader("Content-Type",type);
+    if (gzip) res.setHeader("Content-Encoding","gzip");
+    else res.setHeader("Content-Length",info.size);
     if (req.method==="HEAD") { res.end(); return; }
-    const input=fs.createReadStream(file);
-    input.on("error",()=>res.destroy());
-    res.on("close",()=>input.destroy());
-    input.pipe(res);
+    const stages=gzip ? [createGzip(),res] : [res];
+    pipeline(fs.createReadStream(file),...stages,()=>{});
   });
 });
 const address = listenPort => `http://${host}:${listenPort}${prefix}`;

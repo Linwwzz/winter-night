@@ -2,6 +2,8 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, Group, LinearFilter,
   PerspectiveCamera, Points, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderer
 } from "three";
+import {sampleWords} from "./words.js";
+import {addSky} from "./sky.js";
 import {addParcels} from "./parcels.js";
 import {createSleigh,unboxDuration} from "./sleigh.js";
 
@@ -214,7 +216,8 @@ const vertex=`
   uniform float uTouch,uTempo;
   uniform vec4 uJourney,uWave;
   uniform float uRadiance,uShower,uAccent;
-  attribute vec3 aCloud,aGift,aColor;
+  uniform float uFilm,uLens,uTextSpan,uPair,uTip,uSkyQuality;
+  attribute vec3 aCloud,aGift,aColor,aWords;
   attribute vec4 aStyle,aHeart;
   varying vec3 vColor;
   varying float vPower, vFlare, vAngle;
@@ -409,6 +412,7 @@ const vertex=`
       float blink=pow(.5+.5*cos(aStyle.z+uTime*5.4),6.);
       vec3 hue=position.x<.5 ? vec3(1.,.58,.09) : position.x<1.5 ? vec3(.16,.98,.84) : vec3(1.,.89,.60);
       hue=mix(hue,vec3(1.,.11,.36),uMix.z*step(.5,position.x)*step(position.x,1.5));
+      hue=mix(hue,mix(vec3(1.,.51,.08),vec3(1.,.88,.39),blink),uTip);
       vColor=mix(hue,vec3(1.,.97,.74),.8*pow(tail,8.));
       vAngle=angle*.1;
       vKind=position.y==0. ? 4. : (aStyle.y>.975 ? 1. : 0.);
@@ -465,6 +469,11 @@ const vertex=`
         vPower=(.62+.48*depth)*(.72+.54*glow)*(1.-.75*drift);
         vColor=mix(vec3(.46,.78,1.),vec3(.97,.99,1.),glow);
       }
+      float blur=uLens*smoothstep(.86,.997,depth);
+      diameter+=blur*(aStyle.x>0. ? 5. : 16.)*uSkyQuality;
+      vPower*=(1.-.64*blur)*(.76+.24*uSkyQuality);
+      float words=1.-dot(uMix,vec4(1.));
+      vPower*=1.-.84*words*(1.-smoothstep(.24,.56,abs(gl_Position.y)));
       vColor=mix(vColor,vec3(1.,.88,.61),.76*wake);
       gl_PointSize=uResolution*diameter*screen*(1.+.18*wake);
       return;
@@ -472,7 +481,8 @@ const vertex=`
     float wave=position.y*2.4-uTime*1.9;
     float sparkle=.5+.5*sin(uTime*(1.4+mod(aStyle.z,3.6))+aStyle.z*8.);
     float flash=pow(sparkle,5.);
-    float motion=(1.-dot(uMix,uMix))*uSweep;
+    float letters=clamp(1.-dot(uMix,vec4(1.)),0.,1.);
+    float motion=max(0.,1.-dot(uMix,uMix)-letters*letters)*uSweep;
     vec4 w=uMix;
     if(motion>.0) {
       float delay=.62*sin(aStyle.z*5.);
@@ -496,7 +506,7 @@ const vertex=`
       p+=motion*aCloud*(kind==8. ? 3.8 : 1.);
     }
 
-    float reveal=uSweep>.0 ? smoothstep(.0,1.2,uTime+.09) : 1.;
+    float reveal=uSweep>.0 && uFilm>13. ? smoothstep(.0,.74,uTime+.21) : 1.;
     p+=aCloud*(1.-reveal)*2.7;
     float fountain=0.;
     if(kind==0. && aStyle.z<.87 && uOpen>0.) {
@@ -516,9 +526,35 @@ const vertex=`
       dawn=w.w*smoothstep(.0,.16,t)*(1.-smoothstep(.50,1.,t));
       p=mix(p,vec3(cos(a)*r,h,sin(a)*r)*uScale.z,dawn);
     }
+    float build=1.,arrival=0.,lit=1.;
+    // An expanding sphere falls back into a rising cone, settling from the bottom up.
+    if(uFilm<11.65) {
+      if(uFilm<5.58) {gl_Position=vec4(2.);gl_Position.x=5.;gl_PointSize=1.;return;}
+      float t=uFilm-5.58;
+      float level=clamp((position.y+2.58)/5.82,0.,1.);
+      float ready=smoothstep(0.,.94,t-.33-2.31*level-.33*abs(aCloud.z));
+      float rise=clamp((t-.1)/3.12,0.,1.);
+      float theta=aStyle.z+rise*12.4+2.6*aCloud.y;
+      float fan=(1.-rise)*(.6+1.8*abs(aCloud.x));
+      float blast=1.-exp(-t*4.5);
+      float radius=blast*(fan+.49*abs(aCloud.y));
+      vec3 swirl=vec3(cos(theta)*radius,-2.43+rise*(5.1+1.6*aCloud.y)+
+        blast*(1.-rise)*(1.1+1.7*aCloud.z),sin(theta)*radius);
+      p=mix(swirl*uScale.x,p,ready);
+      build=smoothstep(.0,.38,t+.06)*(.08+.92*ready);
+      arrival=(1.-ready)*smoothstep(.0,.27,t)*step(.68,abs(aCloud.y)+.56*abs(aCloud.z));
+      if(kind==4. || kind==3.) build*=smoothstep(10.1,10.62,uFilm);
+      lit=smoothstep(-.12,.08,(uFilm-8.6)*.60-level);
+      if(kind==2. || kind==1. || kind==8.) build*=.06+.94*lit;
+    }
+    if(letters>.0 && aWords.z>=0.) {
+      float arc=aWords.z*6.283+uTime*1.31;
+      p+=letters*vec3(aWords.xy*uTextSpan+vec2(cos(arc),sin(arc))*.006,
+          .092*sin(arc)+.064*cos(10.*aWords.x+uTime));
+    }
     vec4 view=modelViewMatrix*vec4(p,1.);
     // Send sparks out from the rotating surface, reaching both ends of a wide or tall view.
-    float drift=kind==0. && aStyle.z<.95 ? (w.x+w.w)*(1.-fountain) : 0.;
+    float drift=kind==0. && aStyle.z<.95 && uFilm>9.2 ? (w.x+w.w)*(1.-fountain) : 0.;
     float age=fract(uBeat+aHeart.z);
     if(drift>0.) {
       vec2 ray=normalize(mix(aCloud.xy,p.xy,w.w)+vec2(.0001));
@@ -600,6 +636,16 @@ const vertex=`
       float radius=(.38+2.81*pow(1.-smoothstep(.02,.40,uJourney.z),2.))*(1.+.09*aCloud.z);
       vec3 ring=vec3(vec2(cos(a),sin(a))*radius*min(1.,uStretch),-14.+.6*sin(3.*a));
       view.xyz=mix(view.xyz,ring,iris);
+    }
+    float paired=0.;
+    if(uPair>0.) {
+      float side=mod(float(gl_VertexID),2.)==0. ? 1. : -1.;
+      float t=smoothstep(.0,.92,uPair+.16*aCloud.z);
+      float a=aStyle.z+uPair*7.9;
+      vec3 spiral=vec3(side*(1.-t)*uStretch*4.9+(.24+1.21*t)*cos(a),
+        (.11+.57*t)*sin(a)+1.25*aCloud.y*(1.-t),-15.+1.8*aCloud.z);
+      paired=smoothstep(.0,.24,uPair)*(1.-smoothstep(.37,.92,uPair));
+      view.xyz=mix(view.xyz,spiral,paired);
     }
     float depth=clamp(15./-view.z,.48,4.8);
     float front=smoothstep(-1.6,1.45,view.z+15.);
@@ -742,6 +788,33 @@ const vertex=`
     }
     vPower*=1.+uAccent*(kind==1. || kind==2. ? .46 : .12);
     vPower*=.18+.82*reveal;
+    if (uFilm<11.65) {
+      vPower*=build*(.78+.22*lit);
+      if(arrival>0.) {
+        vColor=mix(vec3(1.,.57,.12),vec3(1.,.96,.63),flash);
+        vPower+=arrival*(.28+.68*flash);
+        size=2.8+4.2*flash;
+      }
+      if (kind==4.) size*=1.+1.42*exp(-13.*pow(abs(uFilm-10.56),2.));
+    }
+    if(paired>0.) {
+      vColor=mix(vColor,mix(vec3(1.,.03,.28),vec3(1.,.77,.42),flash),paired);
+      vPower=mix(vPower,(.15+.36*flash),paired);
+    }
+    if (letters>.0) {
+      if(aWords.z<0.) {
+        vPower*=1.-smoothstep(.36,.92,letters);
+        if(letters>.999){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+      } else {
+        float glow=pow(.5+.5*cos(17.*aWords.x-uTime*2.8+aWords.y*3.),5.);
+        float shine=step(.986,aWords.z)*flash;
+        vColor=mix(vColor,mix(vec3(1.,.56,.17),vec3(1.,.95,.70),.30+glow*.38+.26*flash),letters);
+        size=mix(size,(2.35+1.75*flash+shine*20.)*clamp(.22*uTextSpan,.69,1.55),letters);
+        vPower=mix(vPower,.81+.38*glow+.34*flash,letters);
+        vKind=mix(vKind,shine>.03 ? 1. : 0.,step(.5,letters));
+        vFlare=mix(vFlare,1.84*shine,letters);
+      }
+    }
     // Fade the scattered stars behind the album, leaving the snow in motion.
     vPower*=1.-uAlbum*w.y;
     // Compensate for the wider spacing of the star field on landscape screens.
@@ -772,6 +845,10 @@ const vertex=`
         size*=1.+pull*.4;
       }
     }
+    // Defocus only the front and back of the drifting field. The pine stays sharp.
+    float blur=uLens*smoothstep(2.4,5.6,abs(view.z+15.))*max(w.y,drift);
+    size+=blur*12.*uSkyQuality;
+    vPower*=1.-.66*blur;
     gl_PointSize=max(1.,size*uPixel*depth);
   }`;
 
@@ -805,18 +882,24 @@ export function createParticles(container,motion,musicPosition) {
   const camera=new PerspectiveCamera(2*Math.atan(half/cameraDistance)*180/Math.PI,1,1,40);
   camera.position.z=cameraDistance;
   camera.updateMatrixWorld();
+  const options={sky:true,lens:true,trail:true};
   const input=makeParticles();
   const geometry=new BufferGeometry();
   for (const [name,values] of Object.entries(input)) {
     geometry.setAttribute(name,new BufferAttribute(values,name==="aStyle" || name==="aHeart" ? 4 : 3));
   }
+  const wordPoints=new BufferAttribute(new Float32Array(input.position.length),3);
+  geometry.setAttribute("aWords",wordPoints);
+  let wordRatio=1,lastWord;
   const weights=new Vector4(1,0,0,0), origin=weights.clone(), target=weights.clone();
   const scale=new Vector3(1,1,1), heartScale=new Vector2();
   const track=Array.from({length:15},()=>new Vector2());
   const cursor=new Vector2(),look=new Vector2();
   const journey=new Vector4(0,0,0,0),wave=new Vector4(0,0,0,0);
   let waveStart=-Infinity,showerStart=-Infinity,lightStart=-Infinity;
-  let dolly=0,orbit=0,afterFrame;
+  let dolly=0,orbit=0,afterFrame,filmDone,twist=0,targetTwist=0;
+  let skyQuality=1,lastTip=-Infinity,pairStart=-Infinity;
+  let arrival=document.getElementById("arrival");
   let lastTouch=-Infinity, lastPointer=-Infinity, focus=0, rhythm=0;
   function trace(x,y,fromPalm=false) {
     if (albumOpen || motion.matches) return;
@@ -834,6 +917,8 @@ export function createParticles(container,motion,musicPosition) {
     lastPointer=fromPalm ? -Infinity : now;
   }
   const uniforms={
+    uFilm:{value:99},uLens:{value:1},uSky:{value:1},uTextSpan:{value:1},
+    uPair:{value:0},uTip:{value:0},uSkyQuality:{value:1},
     uJourney:{value:journey},uWave:{value:wave},uAccent:{value:0},uRadiance:{value:0},uShower:{value:0},
     uTrack:{value:track},uTouch:{value:0},uTempo:{value:0},uLook:{value:new Vector2()},
     uMix:{value:weights},uTime:{value:0},uPixel:{value:1},uTurn:{value:.3},uTilt:{value:0},uAlbum:{value:0},
@@ -841,6 +926,9 @@ export function createParticles(container,motion,musicPosition) {
     uOpen:{value:0},uGiftTime:{value:-1},uResolution:{value:1},uSnowPixel:{value:new Vector2()},
     uPulse:{value:1},uBeat:{value:0},uBloom:{value:0},uHeartScale:{value:heartScale},uLight:{value:lightTexture()}
   };
+  const sky=new Group();
+  scene.add(sky);
+  const showSky=addSky(sky,uniforms);
   const lights=new Points(geometry,new ShaderMaterial({
     uniforms,vertexShader:vertex,fragmentShader:glow,
     transparent:true,depthWrite:false,blending:AdditiveBlending
@@ -882,6 +970,10 @@ export function createParticles(container,motion,musicPosition) {
     // Mirror the front camera. Leave room on all sides for the fingertip.
     const x=width*Math.max(0,Math.min(1,.5+(.5-tip.x)*1.55));
     const y=height*Math.max(0,Math.min(1,.5+(tip.y-.40)*1.6));
+    if (options.trail) {
+      lastTip=now;
+      trace(x/width*2-1,1-y/height*2,true);
+    }
     finger.hidden=false;
     finger.style.transform="translate3d("+x+"px,"+y+"px,0) translate(-50%,-50%)";
     let closest,best=Math.max(36,Math.min(width,height)*.088);
@@ -909,6 +1001,8 @@ export function createParticles(container,motion,musicPosition) {
     const hanging=.38*scale.x*pixelsPerUnit*group.scale.x/Math.max(25,pixelsPerUnit*scale.z*.405);
     // Keep photos in the same perspective and motion as the light particles.
     const drift=.14*Math.sin(time*.82);
+    const visibility=(tree+sky+love+ring)*smoothStep((uniforms.uFilm.value-8.68)/1.24);
+    const eye=camera.matrixWorldInverse.elements;
     thumbnails.forEach(({img,hx,hy,spread,angleOffset},i)=>{
       const tip=photoTips[i], angle=tip.angle+turn, r=tip.radius;
       const wave=Math.sin(time*1.3+i*4);
@@ -922,7 +1016,7 @@ export function createParticles(container,motion,musicPosition) {
         tree*(tip.y-.34)*scale.x+sky*ya*2.74+love*hy*uniforms.uPulse.value*heartScale.y+ring*(2.68*Math.sin(ringAngle)-.39*clearance)*scale.z+wave*.055*(1-tree),
         tree*r*Math.sin(angle)*scale.x+sky*depth+love*.28*heartScale.x+ring*(.64+.35*wave)*scale.z);
       projection.applyEuler(group.rotation).multiplyScalar(group.scale.x).add(group.position);
-      const factor=cameraDistance/(camera.position.z-projection.z);
+      const factor=cameraDistance/Math.max(2,-(eye[2]*projection.x+eye[6]*projection.y+eye[10]*projection.z+eye[14]));
       const size=(hanging*tree+(1-tree)*(.89+.46*sky+.05*wave+ring*.07+(1.-sky)*(factor-1))*(n>14 ? .83 : 1)*zoom)*factor;
       const visible=1-tree*Math.max(0,Math.min(1,.25-2*Math.sin(angle)));
       projection.project(camera);
@@ -931,14 +1025,18 @@ export function createParticles(container,motion,musicPosition) {
       const orb=thumbnails[i];
       orb.x=width*(projection.x+1)*.5;
       orb.y=height*(1-projection.y)*.5;
-      orb.alpha=visible*Math.min(1,.88+(factor-1)*2.6+love*.09+.10*ring+.08*sky)*(1-uniforms.uBloom.value)*(1-uniforms.uOpen.value);
+      orb.alpha=visibility*visible*Math.min(1,.88+(factor-1)*2.6+love*.09+.10*ring+.08*sky)*(1-uniforms.uBloom.value)*(1-uniforms.uOpen.value);
       img.style.opacity=orb.alpha.toFixed(2);
-      img.style.visibility=uniforms.uOpen.value>.95 || visible<.03 ? "hidden" : "";
+      img.style.visibility=uniforms.uOpen.value>.95 || visible<.03 || visibility<.04 ? "hidden" : "";
     });
   }
-  function resizeBuffer() {
+  function snowBudget() {
     const snowGroups=Math.min(maxSnowGroups,Math.round(23+width*height/17200));
-    geometry.setDrawRange(0,modelCount+trailCount+Math.round(snowGroups*resolution/maxResolution)*snowStride);
+    geometry.setDrawRange(0,modelCount+trailCount+Math.round(snowGroups*skyQuality)*snowStride);
+    uniforms.uSkyQuality.value=skyQuality;
+  }
+  function resizeBuffer() {
+    snowBudget();
     renderer.setDrawingBufferSize(width,height,resolution);
     uniforms.uResolution.value=resolution;
     basePixel=resolution*Math.max(.60,Math.min(1.85,pixelsPerUnit/94))*Math.max(.65,scale.x);
@@ -954,13 +1052,14 @@ export function createParticles(container,motion,musicPosition) {
     const room=w/pixelsPerUnit*(wide ? .272 : .46);
     camera.aspect=w/h;
     camera.updateProjectionMatrix();
-    const treeLimit=wide ? (h<=530 ? .81 : .879) : .653;
+    const treeLimit=wide ? Math.min(.879,.999-109/h) : .653;
     scale.set(Math.min(room/2.26,treeLimit),1,Math.min(room/3.13,wide ? .88 : .72));
     // Keep space for the title and controls even on short screens.
     const reserved=wide ? Math.min(126,h*.30) : Math.min(290,h*.42);
     heartScale.x=Math.min(wide ? 1.20 : .82,w*(wide ? .098 : .148)/pixelsPerUnit);
     heartScale.y=Math.min(heartScale.x*(wide ? 1.2 : 1.32),wide ? 1.04 : .81,(h-reserved)/(5.94*pixelsPerUnit));
     uniforms.uStretch.value=w/h;
+    updateTextSpan();
     const previousLimit=maxResolution;
     maxResolution=page.hasAttribute("data-recording") ? 720/w : Math.min(Math.max(1.35,devicePixelRatio),2.5,Math.sqrt(3750000/(w*h)));
     resolution=Math.min(maxResolution,resolution*maxResolution/previousLimit);
@@ -983,14 +1082,15 @@ export function createParticles(container,motion,musicPosition) {
   }
   new ResizeObserver(resize).observe(container);
   resize();
-  // Compile the shaders before the opening sweep, so it does not freeze mid-flight.
-  function start() {
-    heartPhotos.hidden=false;
-    renderer.setAnimationLoop(renderFrame);
-  }
+  // Start the aurora and shooting star while the larger particle shader compiles.
+  let layer=scene;
+  const start=()=>renderer.setAnimationLoop(renderFrame);
   if (renderer.extensions.has("KHR_parallel_shader_compile")) {
+    layer=sky;
     heartPhotos.hidden=true;
-    renderer.compileAsync(scene,camera).then(start,start);
+    const reveal=()=>{layer=scene;heartPhotos.hidden=false;};
+    renderer.compileAsync(sky,camera,scene).then(start,start);
+    renderer.compileAsync(scene,camera).then(reveal,reveal);
   } else start();
   function renderFrame(now) {
     if (document.hidden) return;
@@ -1010,9 +1110,14 @@ export function createParticles(container,motion,musicPosition) {
         const fps=48000/frameTime;
         smoothWindows=fps>=57 ? smoothWindows+1 : 0;
         let next=resolution;
-        if (fps<50) next=Math.max(maxResolution*.66,resolution*.84);
-        else if (smoothWindows>=3 && resolution<maxResolution) {
-          next=Math.min(maxResolution,resolution+.12*maxResolution);
+        // Reduce peripheral effects first. Keep letters, photos and the pine in focus.
+        if (fps<51 && skyQuality>.62) {
+          skyQuality=Math.max(.60,skyQuality-.22);
+          snowBudget();
+        } else if (fps<50) next=Math.max(maxResolution*.66,resolution*.84);
+        else if (smoothWindows>=3 && (resolution<maxResolution || skyQuality<1)) {
+          if (resolution<maxResolution) next=Math.min(maxResolution,resolution+.12*maxResolution);
+          else { skyQuality=Math.min(1,skyQuality+.2); snowBudget(); }
           smoothWindows=0;
         }
         if (next!==resolution) {
@@ -1030,26 +1135,43 @@ export function createParticles(container,motion,musicPosition) {
     const burst=!target.y && !motion.matches && progress<1 ? Math.sin(progress*Math.PI)**2 : 0;
     uniforms.uBloom.value=Math.max(burst,uniforms.uBloom.value-elapsed*5);
     const time=uniforms.uTime.value+=elapsed*pace;
+    // On slow devices wait for the sleigh to be drawable before its entrance.
+    if (filmDone && (layer===scene || uniforms.uFilm.value<1.6)) uniforms.uFilm.value+=elapsed;
+    const film=filmDone ? uniforms.uFilm.value : 99;
+    if (filmDone && film>10.86) page.removeAttribute("data-opening");
+    if (filmDone && film>=13) filmDone();
+    const enabled=options.lens && !motion.matches;
+    const lens=uniforms.uLens.value=enabled ? 1 : 0;
+    showSky(options.sky);
+    uniforms.uSky.value=Number(options.sky);
+    uniforms.uPair.value=motion.matches || now-pairStart>1310 ? 0 : (now-pairStart)/1310;
+    uniforms.uTip.value=now-lastTip<370 ? 1 : 0;
     const arc=motion.matches || progress===1 ? 0 : Math.sin(Math.PI*progress);
     const bow=(origin.x*target.w+origin.w*target.x)*Math.min(1,1.30*arc*arc);
     const flowers=origin.w*target.z*Math.min(1,1.35*arc*arc);
     const iris=albumOpen && !motion.matches ? origin.z*target.y*smoothStep(progress/.18)*(1-smoothStep((progress-.23)/.27)) : 0;
     journey.set(bow,flowers,target.x ? 1-progress : progress,iris);
     const inertia=1-Math.exp(-elapsed*20);
-    dolly+=(arc*(1.02*Math.sin(progress*circle)-.30)-dolly)*inertia;
-    orbit+=(arc*arc*(target.x ? -.42 : .42)-orbit)*inertia;
-    camera.position.z=cameraDistance-dolly;
+    const direction=target.x || target.z ? -1 : 1;
+    dolly+=(lens*arc*(2.12*Math.sin(progress*circle)-.55)-dolly)*inertia;
+    orbit+=(lens*arc*arc*direction*.72-orbit)*inertia;
+    const approach=film<13 ? (1-smoothStep((film-8.24)/4.35))*smoothStep((film-5.62)/2.34)*lens : 0;
+    const pan=orbit*.72+approach*.53+.042*lens*Math.sin(time*.39);
+    const tilt=lens*(.10*arc*arc-.17*approach);
+    const radius=cameraDistance-dolly+approach*2.25;
+    camera.position.set(Math.sin(pan)*Math.cos(tilt),Math.sin(tilt),Math.cos(pan)*Math.cos(tilt)).multiplyScalar(radius);
+    camera.lookAt(0,0,0);
     camera.updateMatrixWorld();
     wave.z=Math.max(0,Math.min(1,(now-waveStart)/720));
     wave.w=motion.matches ? 0 : smoothStep(wave.z/.12)*(1-smoothStep((wave.z-.24)/.76));
     uniforms.uShower.value=motion.matches || now-showerStart>3100 ? 0 : (now-showerStart)/3100;
     uniforms.uRadiance.value=motion.matches || now-lightStart>2350 ? 0 : (now-lightStart)/2350;
-    const active=now-lastTouch<180 && !albumOpen && !motion.matches;
-    const strength=active ? Math.min(1,.26+track[0].distanceTo(cursor)*11) : 0;
+    const active=options.trail && now-lastTouch<180 && !albumOpen && !motion.matches;
+    const strength=active ? Math.min(1,.25+track[0].distanceTo(cursor)*11) : 0;
     uniforms.uTouch.value+=(strength-uniforms.uTouch.value)*(1-Math.exp(-elapsed*(active ? 21 : 5)));
     if (active || uniforms.uTouch.value>.01) {
       track[0].lerp(cursor,1-Math.exp(-elapsed*31));
-      const follow=1-Math.exp(-elapsed*22);
+      const follow=1-Math.exp(-elapsed*(now-lastTip<390 ? 17 : 22));
       for(let i=1;i<track.length;i++) track[i].lerp(track[i-1],follow);
     }
     turn=(turn+elapsed*.48*pace)%circle;
@@ -1088,10 +1210,11 @@ export function createParticles(container,motion,musicPosition) {
     if (giftTime.value>unboxDuration || (!target.w && (ring===0 || giftTime.value===0))) giftTime.value=-1;
     const fraction=Math.max(0,Math.min(1,giftTime.value/.54,(unboxDuration-giftTime.value)/.47));
     const open=uniforms.uOpen.value=ring*fraction*fraction*(3-2*fraction);
+    twist+=(targetTwist-twist)*smooth;
     group.rotation.set(
       -.11*palmY-.14*look.y+ring*(.28+.08*Math.cos(time*.87))+love*.16*Math.cos(time*.84)+weights.x*.115*Math.sin(time*.68),
-      orbit+.34*palmX+.31*look.x+ring*(.50+.36*Math.sin(time*.68+.65))*(1-.63*open)-love*.59*Math.sin(time*.91),
-      ring*.045*Math.sin(time*.7)+love*.042*Math.sin(time*.69));
+      -.26*orbit+.34*palmX+.31*look.x+ring*(.50+.36*Math.sin(time*.68+.65))*(1-.63*open)-love*.59*Math.sin(time*.91),
+      twist+ring*.045*Math.sin(time*.7)+love*.042*Math.sin(time*.69));
     const ringFit=wide ? 1 : Math.min(1,(height-Math.min(310,height*.42))/(6.08*pixelsPerUnit*scale.z));
     // Ease the whole model above the open guide, leaving the snowfall full screen.
     focus+=(Number(page.hasAttribute("data-immersive"))-focus)*(motion.matches ? 1 : 1-Math.exp(-elapsed*7));
@@ -1106,15 +1229,18 @@ export function createParticles(container,motion,musicPosition) {
     uniforms.uPixel.value=basePixel*modelZoom;
     const center=wide ? Math.max(.065,Math.min(.09,(1.85-width/height)*.13))*width*(1-weights.y) : 0;
     const heartCenter=wide ? Math.max(center,width*.075) : 0;
-    const shift=center+(heartCenter-center)*(weights.z+.76*ring);
+    const letters=1-weights.x-weights.y-love-ring;
+    const shift=center+(heartCenter-center)*(weights.z+.76*ring)+letters*width*(wide ? .042 : 0);
     const lift=wide ? .05+Math.max(.018,Math.min(.06,56/height-.05))*(weights.z+ring) : -.039*(1-weights.z-ring);
-    camera.setViewOffset(width,height,-shift*(1-focus),height*(lift*(1-focus)+guideFit*.39),width,height);
+    const stage=film<13 ? smoothStep((film-7.6)/3.65) : 1;
+    camera.setViewOffset(width,height,-shift*(1-focus)*stage,height*(lift*(1-focus)*stage+guideFit*.39),width,height);
     const followX=wide ? Math.min(1.1,width/pixelsPerUnit*.10) : width/pixelsPerUnit*.065;
     group.position.set(palmX*followX,palmY*.40-open*scale.z*.86,0);
     placeThumbnails(time);
-    animateParcels(time,turn,weights,scale,uniforms.uBloom.value,thumbnails.length);
-    sleigh.draw(time,width,height,resolution,resolution/maxResolution);
-    renderer.render(scene,camera);
+    animateParcels(time,turn,weights,scale,Math.max(uniforms.uBloom.value,1-smoothStep((film-8.35)/1.06)),thumbnails.length);
+    sleigh.draw(time,width,height,resolution,skyQuality,film);
+    renderer.render(layer,camera);
+    if (arrival) { arrival.remove(); arrival=null; }
     afterFrame?.(renderer.domElement,now);
   }
 
@@ -1123,6 +1249,14 @@ export function createParticles(container,motion,musicPosition) {
     return t*t*(3-2*t);
   }
 
+  function updateTextSpan() {
+    uniforms.uTextSpan.value=Math.min((wide ? .50 : .86)*width/pixelsPerUnit,(wide ? 3.6 : 2.9)/wordRatio);
+  }
+  function endOpening() {
+    filmDone=null;
+    uniforms.uFilm.value=99;
+    sleigh.fly(uniforms.uTime.value);
+  }
   function morph(name) {
     const next=new Vector4(Number(name==="tree"),Number(name==="scatter"),Number(name==="heart"),Number(name==="gift"));
     if (target.equals(next)) return;
@@ -1130,7 +1264,7 @@ export function createParticles(container,motion,musicPosition) {
     origin.copy(weights);
     target.copy(next);
     transitionStart=performance.now();
-    transitionDuration=motion.matches ? 320 : name==="heart" ? 1230 : name==="scatter" ? 880 : origin.y>.4 ? 1130 : 750;
+    transitionDuration=motion.matches ? 320 : name==="text" ? 1030 : name==="heart" ? 1230 : name==="scatter" ? 880 : origin.y>.4 ? 1130 : 750;
   }
   let dragX;
   container.addEventListener("pointerdown", e=>{
@@ -1149,7 +1283,33 @@ export function createParticles(container,motion,musicPosition) {
   container.addEventListener("pointerup",endDrag);
   container.addEventListener("lostpointercapture",endDrag);
   return {
-    aim,
+    aim,options,endOpening,
+    opening(done) {
+      filmDone=done;
+      uniforms.uFilm.value=0;
+      uniforms.uGiftTime.value=-1;
+      transitionDuration=0;
+      target.set(1,0,0,0);
+      weights.copy(target);
+      origin.copy(target);
+      pairStart=showerStart=waveStart=lightStart=-Infinity;
+      aim(null,true);
+    },
+    write(text) {
+      if (lastWord===text) return;
+      lastWord=text;
+      wordRatio=sampleWords(text,wordPoints);
+      updateTextSpan();
+    },
+    pairHeart() {
+      pairStart=performance.now();
+      if (motion.matches) return;
+      const stamp=uniforms.uTime.value+.76;
+      sleigh.burst(.25,.33,stamp,5);
+      sleigh.burst(.77,.37,stamp+.19,3);
+      sleigh.burst(.49,.24,stamp+.39,5);
+      if (target.z) transitionDuration=1310;
+    },
     get aimed() { return locked && performance.now()<until ? thumbnails.indexOf(locked) : undefined; },
     capture(callback) { afterFrame=callback; },
     reset() {
@@ -1159,7 +1319,8 @@ export function createParticles(container,motion,musicPosition) {
       transitionDuration=0;
       uniforms.uTime.value=uniforms.uAlbum.value=uniforms.uBloom.value=uniforms.uTouch.value=0;
       uniforms.uGiftTime.value=-1;
-      palmX=palmY=dolly=orbit=velocity=guideFit=0;
+      palmX=palmY=dolly=orbit=velocity=guideFit=targetTwist=twist=0;
+      pairStart=lastTip=-Infinity;
       palmZoom=1;
       turn=spin=.3;
       waveStart=lightStart=showerStart=lastTouch=lastPointer=-Infinity;
@@ -1190,7 +1351,8 @@ export function createParticles(container,motion,musicPosition) {
       albumOpen=open;
       morph(open ? "scatter" : container.closest(".page").dataset.mode);
     },
-    orient(x,y,scale) {
+    orient(x,y,scale,rotation=0) {
+      targetTwist=rotation;
       if (!finger.hidden || (locked && performance.now()<until)) return;
       if (scale!==undefined) trace(x,y,true);
       targetZoom=scale??1;
