@@ -298,6 +298,12 @@ export function gestureTracker(onGesture,onProgress,personal) {
     const offset=verified ? .024*far : -.015*dim;
     support.pinchOffset=bound(profile(support,ratio,gap)+(personal?.pinch||0)+offset,-.044,.066);
     let state=classify(points,ratio,pose,canOpenGift,gap,support);
+    // When a finger heart reaches the edge, a partly hidden fingertip may
+    // collapse onto the palm. Wait for a clearly framed fist before switching.
+    if (pose==="heart" && state==="tree") {
+      const margin=p=>Math.min(p.x,1-p.x,p.y,1-p.y);
+      if (Math.min(margin(points[4]),margin(points[8]))<Math.min(.065,size*.22)) state="neutral";
+    }
     if (world && width<.57*scale) {
       const adjacent=d(4,12)/scale,adjacentDepth=distance3(world[4],world[12])/unit;
       if (gap>.82 && depth>.72 && adjacent>.72) sideOpen=now;
@@ -328,7 +334,7 @@ export function gestureTracker(onGesture,onProgress,personal) {
 
 export function gestureLatch(onGesture,onProgress) {
   let candidate, since=0, latched="neutral";
-  let lastTime=0, photoLocked=false, releaseStart, lastPhoto=-Infinity, lastHeart=-Infinity;
+  let lastTime=0, photoLocked=false, releaseStart, lastPhoto=-Infinity, lastHeart=-Infinity, crossing=-Infinity;
   const recent=[];
   return (state, now, gap, tipGap, extra=0) => {
     // Re-arm only after a real release, even if tracking flickers during a pinch.
@@ -339,6 +345,11 @@ export function gestureLatch(onGesture,onProgress) {
     }
     lastTime=now;
     // Withdrawing a finger heart briefly brings both tips together.
+    // A partial finger heart can pass through contact before the tips cross.
+    // Block that contact, but re-arm as soon as an open pinch is visible.
+    if (state==="heart" && recent.at(-1)?.state==="heart") crossing=now;
+    if (gap>.56 && (tipGap==null || tipGap>.42)) crossing=-Infinity;
+    if (state==="photo" && now-crossing<350) return latched;
     if (state==="heart" && latched==="heart") lastHeart=now;
     if (now-lastHeart<420 && (state==="photo" || state==="ready")) return latched;
     const released=gap>.38 && (tipGap===undefined || tipGap>.28);
@@ -440,8 +451,9 @@ export function handPair(a,b,ratio) {
 export function pairTracker() {
   let first,prev,last=-Infinity,since,count=0,latched=false,apart;
   return (pair,now)=>{
-    if (!pair) return now-last<230 ? {releasing:true} : null;
-    if (now-last>=230) {
+    // A missed frame must not turn two touching hands into a page turn.
+    if (!pair) return now-last<(latched ? 385 : 230) ? {releasing:true} : null;
+    if (now-last>=(latched ? 385 : 230)) {
       first=pair;
       prev={zoom:1,twist:0};
       apart=undefined;
@@ -461,7 +473,9 @@ export function pairTracker() {
       if (now-apart>330) latched=false;
     }
     const zoom=1+(pair.span/first.span-1)*.87;
-    const twist=Math.max(-1.28,Math.min(1.28,(pair.angle-first.angle)*1.67));
+    const angle=pair.angle-first.angle;
+    const rotation=angle-Math.round(angle/Math.PI)*Math.PI;
+    const twist=Math.max(-1.28,Math.min(1.28,rotation*1.67));
     prev={zoom:(prev.zoom??1)*.44+.56*Math.max(.66,Math.min(1.36,zoom)),twist:(prev.twist||0)*.44+.56*twist};
     return {trigger,heart:latched,progress:latched ? 1 : held ? Math.min(.95,(now-since)/165) : 0,
       zoom:held || latched ? 1 : prev.zoom,twist:held || latched ? 0 : prev.twist};

@@ -5,15 +5,16 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const {execFile} = require("node:child_process");
+const cards = require("./cards.cjs");
 const useLAN = process.argv.includes("--lan");
 const host = useLAN ? findLANAddress() : "127.0.0.1";
 if (!host) {
   console.error("Connect this PC to Wi-Fi or Ethernet and try again.");
   process.exit(1);
 }
-const port = Number(process.env.WINTER_PREVIEW_PORT || 48179);
+const port = Number(process.env.WINTER_PREVIEW_PORT || 48181);
 const prefix = "/winter-night/";
-const appId = "winter-night-particles-15.2";
+const appId = "winter-night-particles-16.1";
 const shouldOpen = process.argv.includes("--open");
 
 function findLANAddress() {
@@ -35,11 +36,19 @@ const types = {
 };
 
 const server = http.createServer((req,res)=>{
-  if (!["GET","HEAD"].includes(req.method)) { res.writeHead(405).end(); return; }
   let route;
   try {
     route=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname);
   } catch { res.writeHead(400).end(); return; }
+  if (route.startsWith(prefix+"api/cards/")) {
+    const {port}=server.address();
+    if(req.headers.host!==host+":"+port && (useLAN || req.headers.host!=="localhost:"+port)) {
+      res.writeHead(403).end(); return;
+    }
+    cards(req,res,route.slice((prefix+"api/cards/").length)).catch(()=>res.destroy());
+    return;
+  }
+  if (!["GET","HEAD"].includes(req.method)) { res.writeHead(405).end(); return; }
   if (route==="/") { res.writeHead(302,{Location:prefix}).end(); return; }
   if (!route.startsWith(prefix)) { res.writeHead(404).end(); return; }
   const file=path.resolve(__dirname,route.slice(prefix.length) || "index.html");

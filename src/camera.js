@@ -4,7 +4,7 @@ import {pairMotion,swipeTracker} from "./motions.js";
 
 const instructions = {
   tree:"握拳 · 聚成树", scatter:"张开手掌 · 散开", gift:"伸出三指 · 礼盒", unbox:"单竖食指 · 开盒",
-  heart:"指尖比心 · 爱心", ready:"捏合翻照片", photo:"已翻页 · 松开两指", close:"剪刀手 · 关闭相册",
+  heart:"指尖比心 · 爱心", ready:"捏合翻照片", photo:"捏合成功 · 松开两指", close:"剪刀手 · 关闭相册",
   neutral:"已检测到手 · 保持手势", missing:"请把整只手放入画面"
 };
 
@@ -65,7 +65,7 @@ function drawSkeleton(ctx,hand,edges,w,h) {
 }
 
 async function startHandWorker(onProgress) {
-  const worker=window.winterHand || new Worker(new URL("./assets/hand-worker.js?v=swift-15.2",document.baseURI));
+  const worker=window.winterHand || new Worker(new URL("./assets/hand-worker.js?v=aurora-16",document.baseURI));
   window.winterHand=null;
   let pending;
   function finish(error,result) {
@@ -104,11 +104,24 @@ async function startHandWorker(onProgress) {
   };
 }
 
-export function bindCamera({button,feed,video,indicator,showStatus,onGesture,orient,aim,meteors,canOpenGift,onReady,onPair,sweep}) {
+export function bindCamera({button,feed,video,indicator,showStatus,onGesture,orient,aim,meteors,canOpenGift,onReady,onPair,sweep,handFrame,playFeedback}) {
   let modelPromise, stream, frame, serial=0, active=false, processing=false;
   const label=button.querySelector("span");
   const overlay=feed.querySelector("#hand-points").getContext("2d");
   const touch=navigator.maxTouchPoints>0;
+  const halo=document.getElementById("confirmation");
+  let flashTimer;
+  function signal(x,y,amount,success=false) {
+    if (success) {
+      clearTimeout(flashTimer);
+      halo.dataset.flash="";
+      flashTimer=setTimeout(()=>{ delete halo.dataset.flash; halo.hidden=true; },490);
+    } else if (halo.hasAttribute("data-flash")) return;
+    halo.hidden=!amount;
+    if (!amount) return;
+    halo.style.transform="translate3d("+x*innerWidth+"px,"+y*innerHeight+"px,0) translate(-50%,-50%)";
+    halo.style.setProperty("--fill",amount+"turn");
+  }
   // The display can refresh several times before the camera delivers a new frame.
   const videoFrames=typeof video.requestVideoFrameCallback==="function";
   const schedule=callback=>videoFrames ? video.requestVideoFrameCallback(callback) : requestAnimationFrame(callback);
@@ -212,6 +225,10 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
     serial++;
     enhance=false;
     active=false;
+    clearTimeout(flashTimer);
+    delete halo.dataset.flash;
+    halo.hidden=true;
+    handFrame?.(null);
     resetTrack=undefined;
     endLesson();
     releaseHeart=false;
@@ -237,7 +254,7 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
       try { return await startHandWorker(progress); }
       catch { /* Use the main thread in browsers that cannot initialize MediaPipe in a worker. */ }
     }
-    const {createHandModel,detectHand}=await import("./assets/hand-model.mjs?v=swift-15.2");
+    const {createHandModel,detectHand}=await import("./assets/hand-model.mjs?v=aurora-16");
     const model=await createHandModel(progress);
     return {
       detect:(video,now)=>detectHand(model,video,now),
@@ -254,11 +271,11 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
   }
 
   // Prepare the detector after first paint. Camera access still requires the button.
-  const card=document.querySelector('meta[name="winter-wish"]').content || new URLSearchParams(location.hash.slice(1)).has("wish");
-  if (window.winterHand) useModel().catch(()=>{});
+  const card=document.querySelector('meta[name="winter-wish"]').content || /(?:^#|&)(?:wish|parcel)=/.test(location.hash);
+  if (window.winterHand) window.winterReady=useModel().catch(()=>{});
   else if (!card && isSecureContext && location.protocol!=="file:" && navigator.mediaDevices?.getUserMedia &&
       !navigator.connection?.saveData && !/2g/.test(navigator.connection?.effectiveType)) {
-    requestAnimationFrame(()=>useModel().catch(()=>{}));
+    window.winterReady=new Promise(resolve=>requestAnimationFrame(resolve)).then(()=>useModel()).catch(()=>{});
   }
 
   button.addEventListener("click",async ()=>{
@@ -314,9 +331,10 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
       let lastCheck=-Infinity,latest=0,cost=0, lastRatio=0, lastFrame=0;
       let reference=0, samples=0, lastHand=0, misses=0, view=1;
       let track,pending,amount,heartSince,heartFired=false,pairs=pairTracker(),paired=false;
+      let triggered,postPair=-Infinity;
       let motion=pairMotion(),swipe=swipeTracker(),notice="",until=0;
       resetTrack=()=>{
-        track=gestureTracker(onGesture,trackPose,personal);
+        track=gestureTracker(action=>{triggered=action;},trackPose,personal);
         motion=pairMotion();
         swipe=swipeTracker();
         until=0;
@@ -377,17 +395,25 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
           if (support) support.light=light;
           if (touch && light!=null) enhance=light<(enhance ? 56 : 35);
           if (hand || now-lastHand>110) drawHand(overlay,hand,ratio,edges,second);
-          pending=null;
+          pending=triggered=null;
           const size=hand ? palmSize(hand,ratio) : 0;
+        // A centre crop helps reacquire a distant hand. Restore the full
+        // view once it is close enough, so either side can admit a second hand.
+        if(view<1 && size>.11) view=1;
           const advice=!hand ? instructions.missing : light<38 ? "光线偏暗，请补光" : size<.075 ? "手掌靠近一点" : "";
           const pair=support && second && handPair(support,handSupport(second.hand,second.world,second.edges),ratio);
+          if (measure) signal(0,0,0);
           if (measure && pair) {
             showLesson(Number(lesson.dataset.step),0,"校准时请只伸出一只手");
             return;
           }
           const duo=!measure && pairs(pair,now);
           if (duo) {
-            if (duo.releasing) return;
+            if (duo.releasing) {signal(0,0,0);return;}
+            handFrame?.({pair,duo,now});
+            const activity=playFeedback?.();
+            if(activity) signal(0,0,0);
+            else signal((1+pair.x)/2,(1-pair.y)/2,duo.trigger ? 1 : duo.progress,duo.trigger);
             if (!paired) { aim(null,true); highlight(null); releaseHeart=false; }
             paired=true;
             const move=motion(pair,duo,now);
@@ -400,15 +426,16 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
             onPair(pair,move);
             if (duo.heart) highlight("heart");
             else highlight(null);
-            feed.toggleAttribute("data-confirmed",duo.heart);
-            feed.style.setProperty("--progress",duo.progress);
-            indicator.textContent=duo.heart ? "双手比心 · 爱心" : pair.heart ? "双手比心 · 请保持" :
-              move==="hold" ? "托住爱心 · 向上抛" : now<until ? notice : "双手拉伸或旋转";
+            feed.toggleAttribute("data-confirmed",activity ? !!activity.confirmed : duo.heart);
+            feed.style.setProperty("--progress",activity ? activity.progress || 0 : duo.progress);
+            indicator.textContent=activity?.hint || (duo.heart ? "双手比心 · 爱心" : pair.heart ? "双手比心 · 请保持" :
+              move==="hold" ? "托住爱心 · 向上抛" : now<until ? notice : "双手拉伸或旋转");
             orient(pair.x,pair.y,duo.zoom,duo.twist,true);
             return;
           }
           if (paired) {
             paired=false;
+            postPair=now;
             resetTrack();
             orient(0,0);
           }
@@ -438,6 +465,28 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
           }
           const gift=canOpenGift();
           const pose=track(support,ratio,now,gift);
+          if (support && (support.tipGap>.46 || support.raw==="ready")) postPair=-Infinity;
+          if (triggered==="photo" && now-postPair<420) triggered=null;
+          const tip=support?.points[8];
+          const valid=tip && !support.advice;
+          handFrame?.(valid ? {support,pose,tip,now} : null);
+          let activity=playFeedback?.();
+          // A pose recognised by the camera is not necessarily an action in
+          // this activity. Only flash a successful pinch on the locked object.
+          if(activity?.confirmed!==undefined) {
+            const target=activity.target;
+            if(target && !activity.confirmed && valid && (pending==="photo" || triggered==="photo")) {
+              signal(target.x/innerWidth,target.y/innerHeight,triggered ? 1 : amount,!!triggered);
+            } else signal(0,0,0);
+          } else if (valid) {
+            const x=Math.max(.025,Math.min(.975,.5+(.5-tip.x)*1.55));
+            const y=Math.max(.04,Math.min(.96,.5+(tip.y-.40)*1.6));
+            signal(x,y,triggered ? 1 : pending && pending!==pose ? amount : 0,!!triggered);
+          } else signal(0,0,0);
+          if (triggered) {
+            onGesture(triggered);
+            activity=playFeedback?.();
+          }
           const pointing=support?.pointing && !gift;
           const gust=swipe(support?.raw==="scatter" ? support.palm : null,now);
           if (gust) sweep(gust,1-2*support.palm.y);
@@ -452,14 +501,14 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
             heartSince=undefined;
             heartFired=false;
           }
-          const confirming=pending && pending!==pose;
-          const done=!!labels[pose] && !confirming && !support?.advice;
-          const hint=support?.advice || (selected ? "已选照片 · 捏合打开" : pointing ? "指向照片球" :
+          const confirming=activity?.confirmed===undefined && pending && pending!==pose;
+          const done=activity?.confirmed ?? (!!labels[pose] && !confirming && !support?.advice);
+          const hint=support?.advice || (!hand && advice) || activity?.hint || (selected ? "已锁定 · 捏合打开" : pointing ? "正在瞄准照片球" :
             confirming ? labels[pending]+" · 请保持" : advice && !done ? advice :
             pose==="gift" && canOpenGift() ? "单竖食指打开礼盒" : instructions[pose]);
-          highlight(confirming ? pending : done ? pose : null);
+          highlight(activity ? null : confirming ? pending : done ? pose : null);
           feed.toggleAttribute("data-confirmed",done);
-          feed.style.setProperty("--progress",confirming ? amount : Number(done));
+          feed.style.setProperty("--progress",activity?.progress ?? (confirming ? amount : Number(done)));
           if (indicator.textContent!==hint) indicator.textContent=hint;
           if (hand && !support.advice) {
             if (now-lastHand>850) samples=0;

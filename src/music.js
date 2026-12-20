@@ -101,7 +101,7 @@ export function bindMusic(button) {
     button.setAttribute("aria-label",label);
     button.title=label+(custom ? " · 贺卡音乐" : " · 铃儿响叮当（轻柔电钢琴版）");
     button.querySelector("use").setAttribute("href",playing ? "#sound-icon" : "#mute-icon");
-    button.querySelector("span").textContent=playing ? "关闭" : "开启";
+    button.querySelector(".long-label").textContent=playing ? "关闭" : "开启";
     if (playing && !started) {
       started=true;
       const current=generation;

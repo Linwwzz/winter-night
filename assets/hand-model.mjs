@@ -20,15 +20,15 @@ async function download(url,track,cache="force-cache") {
 }
 
 async function unpack(url,track,networkReady) {
-  // Persist only the two public, compressed detector assets. No user media enters this cache.
+  // Persist only public detector assets. No user media enters this cache.
   const isModel=url.endsWith(".task");
-  const key=url+(isModel ? ".packed.gz" : ".gz");
+  const key=url+".packed.gz";
   let cache,hit,cachedKey=key;
   try {
     cache=await caches.open("winter-hand-v1");
     hit=await cache.match(key);
-    // Returning visitors can keep using a full model saved by v15.1.
-    if (!hit && isModel) {
+    // Keep the model and runtime saved by earlier viewers.
+    if (!hit) {
       cachedKey=url+".gz";
       hit=await cache.match(cachedKey);
     }
@@ -43,10 +43,18 @@ async function unpack(url,track,networkReady) {
     if (hit) await cache.delete(cachedKey).catch(()=>{});
   }
   await networkReady;
-  const data=await (await download(key,track,hit ? "reload" : "force-cache")).blob();
-  const file=await expand(data,url);
-  if (cache) cache.put(key,new Response(data)).catch(()=>{});
-  return file;
+  for (const path of isModel ? [key] : [key,url+".gz"]) {
+    try {
+      const data=await (await download(path,track,hit ? "reload" : "force-cache")).blob();
+      const file=await expand(data,url);
+      // Keep the ready-to-compile bytes for a warm visit. The browser can
+      // then create the detector without booting a second WebAssembly module.
+      if (cache) cache.put(path,new Response(isModel ? data : file)).catch(()=>{});
+      return file;
+    } catch (error) {
+      if (isModel || path!==key) throw error;
+    }
+  }
 }
 
 // WNT1 stores 8-bit palm and 9-bit landmark indices. Put the half-precision
@@ -77,6 +85,18 @@ async function expand(data,url) {
   const file=magic===0x1f8b ? await new Response(data.stream().pipeThrough(new DecompressionStream("gzip"))).blob() : data;
   const header=new DataView(await file.slice(0,4).arrayBuffer()).getUint32(0);
   if (url.endsWith(".wasm") && header===0x0061736d) return file;
+  // WNB1 bundles a small Brotli reader and the lossless vision runtime in
+  // one cacheable response. Older browsers may fall back to the gzip asset.
+  if (url.endsWith(".wasm") && header===0x574e4231) {
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const offset=8+new DataView(bytes.buffer).getUint32(4,true);
+    const {default:init,decompress}=await import("./brotli-dec.mjs");
+    await init({module_or_path:bytes.subarray(8,offset)});
+    const decoded=decompress(bytes.subarray(offset));
+    if (decoded.byteLength!==9574032 || new DataView(decoded.buffer,decoded.byteOffset).getUint32(0)!==0x0061736d)
+      throw new Error("Invalid vision runtime");
+    return new Blob([decoded]);
+  }
   if (url.endsWith(".task")) {
     const bytes=new Uint8Array(await file.arrayBuffer());
     const task=header===0x574e5431 ? restoreWeights(bytes) : bytes;
@@ -93,7 +113,7 @@ export async function createHandModel(onProgress,networkReady) {
   const track=i=>(bytes,size)=>{
     received[i]=Math.min(1,bytes/size);
     // Both compressed files now contribute roughly half the transfer.
-    const percent=Math.floor(54*received[0]+46*received[1]);
+    const percent=Math.floor(60*received[0]+40*received[1]);
     if (percent!==last) onProgress?.(last=percent);
   };
   const vision=await import("./vision.mjs");

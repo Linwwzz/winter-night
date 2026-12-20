@@ -10,7 +10,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent,u
   // All moving parts and falling presents share one point draw behind the main particles.
   const geometry=new BufferGeometry();
   // Up to three waves overlap while the sleigh is also dropping gifts.
-  const buffer=new InterleavedBuffer(new Float32Array(24576*7),7).setUsage(DynamicDrawUsage);
+  const buffer=new InterleavedBuffer(new Float32Array(32768*7),7).setUsage(DynamicDrawUsage);
   geometry.setAttribute("position",new InterleavedBufferAttribute(buffer,3,0));
   geometry.setAttribute("tint",new InterleavedBufferAttribute(buffer,4,3));
   const uniforms={viewport:{value:new Vector2()},unit:{value:1},flightTime:{value:0},uAccent,uHues,uTint};
@@ -196,6 +196,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent,u
     }
   }
   const bursts=[];
+  let keepsakes=[];
   let sparkCount=56,flightStart=0,surprise=false;
   function firework(m,t,i,radius,[red,green,blue]) {
     const flash=Math.max(0,1-5*t);
@@ -209,14 +210,25 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent,u
       const spread=radius*Math.sqrt(1-z*z)*(.88+.14*Math.sin(j*17+i));
       const vx=Math.cos(angle)*spread,vy=Math.sin(angle)*spread;
       const fade=Math.min(1,(1-t)*2.4)*(.83+.17*Math.cos(42*t+j));
-      for (let k=0;k<20;k++) {
-        const u=t-.013*k;
+      // Split a few jets once, with gravity and a longer fade for the embers.
+      if (j%6===0 && t>.37) {
+        const age=(t-.37)/.63, dist=radius*.33*age*(1.57-.57*age);
+        const ox=.76*vx,oy=.76*vy+.09*radius;
+        for (let n=0;n<11;n++) {
+          const b=n*2.39996+angle;
+          const dx=dist*Math.cos(b),dy=dist*Math.sin(b)+radius*age*age*.42;
+          dot(m,ox+dx,oy+dy,-(5+8*(1-age)),red,green,blue,(1-age)*1.27);
+          dot(m,ox+dx*.86,oy+dy*.87,-5,red,green,blue,(1-age)*.79);
+        }
+      }
+      for (let k=0;k<16;k++) {
+        const u=t-.018*k;
         if (u<0) break;
         const travel=1-.92*(1-u)**3;
         const x=vx*travel-radius*.055*u;
         const y=vy*travel+radius*(.1*u+.36*u*u);
         const size=(k===0 ? 14 : 7.5)*(1+.25*z);
-        dot(m,x,y,-size,red,green,blue,fade*(1-k/20));
+        dot(m,x,y,-size,red,green,blue,fade*(1-k/16));
       }
     }
   }
@@ -347,6 +359,14 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent,u
       }
     }
     unbox(width,height,s);
+    for (const box of keepsakes) {
+      if (!box.visible) continue;
+      const scale=box.size/28;
+      ctx.setTransform(scale,0,0,scale,box.x,box.y);
+      const phase=time*.34+box.color*.9;
+      ctx.rotate((box.color%2 ? 1 : -1)*(.26+phase*1.7)+.13*Math.sin(time*1.95+box.color));
+      parcel(phase,box.color,paper[box.color],scale/s);
+    }
     for (let i=bursts.length-1;i>=0;i--) {
       const {x,y,stamp,index}=bursts[i],age=(time-stamp)/1.22;
       if(age>=1) { bursts.splice(i,1); continue; }
@@ -362,6 +382,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent,u
     draw,
     fly(time) { flightStart=time; },
     surprise(enabled) { surprise=enabled; },
+    float(items) { keepsakes=items; },
     burst(x,y,stamp,index=Math.floor(Math.random()*paper.length)) {
       if (bursts.length>=3) bursts.shift();
       bursts.push({x,y,stamp,index});

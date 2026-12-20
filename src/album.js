@@ -25,13 +25,19 @@ async function prepare(file) {
   image.src=src;
   try {
     await image.decode();
-    const ratio=1800/Math.max(image.naturalWidth,image.naturalHeight);
-    if (ratio>=1) return file;
+    const side=Math.max(image.naturalWidth,image.naturalHeight);
+    const ratio=1800/side;
     const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*176/side));
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*176/side));
+    canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+    const thumb=canvas.toDataURL("image/webp",.83);
+    if (ratio>=1) return {file,thumb};
     canvas.width=Math.max(1,Math.round(image.naturalWidth*ratio));
     canvas.height=Math.max(1,Math.round(image.naturalHeight*ratio));
     canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
-    return await new Promise(resolve=>canvas.toBlob(blob=>resolve(blob || file),"image/webp",.92));
+    const full=await new Promise(resolve=>canvas.toBlob(blob=>resolve(blob || file),"image/webp",.92));
+    return {file:full,thumb};
   } finally {
     URL.revokeObjectURL(src);
   }
@@ -45,7 +51,7 @@ export function bindEditor({samples,open,apply}) {
   const previews=new Map();
   const ready=albumStore().then(items=>{
     if (items?.length) {
-      files=items;
+      files=items.map(item=>item instanceof Blob ? {file:item} : item);
       apply(files,true);
     }
   }).catch(()=>{}); // File previews and private windows may block storage.
@@ -61,7 +67,8 @@ export function bindEditor({samples,open,apply}) {
     reset.disabled=busy || !custom;
     save.disabled=add.disabled=busy;
     info.textContent=message || (custom ? `共 ${draft.length} 张` : "添加照片后将替换示例");
-    const sources=custom ? draft.map(file=>{
+    const sources=custom ? draft.map(({file,thumb})=>{
+      if (thumb) return thumb;
       if (!previews.has(file)) previews.set(file,URL.createObjectURL(file));
       return previews.get(file);
     }) : samples.map(item=>item.preview?.data || item.src);
@@ -74,6 +81,13 @@ export function bindEditor({samples,open,apply}) {
       image.alt=`第 ${i+1} 张`;
       item.append(image);
       if(custom) {
+        const caption=document.createElement("input");
+        caption.placeholder="写句祝福";
+        caption.maxLength=24;
+        caption.setAttribute("aria-label",`第 ${i+1} 张照片的祝福`);
+        caption.value=draft[i].wish || "";
+        caption.oninput=()=>{draft[i].wish=caption.value;};
+        item.append(caption);
         for (const [step,text,label] of [[-1,"←","前移"],[1,"→","后移"],[0,"×","移除"]]) {
           const button=document.createElement("button");
           button.textContent=text;
@@ -95,7 +109,7 @@ export function bindEditor({samples,open,apply}) {
   document.querySelectorAll(".choose,.upload").forEach(button=>button.onclick=async()=>{
     open();
     await ready;
-    draft=[...files];
+    draft=files.map(entry=>({...entry}));
     render();
     dialog.showModal();
     list.scrollTop=0;

@@ -56,7 +56,12 @@ export function addSnowfield(scene,uniforms,input) {
           (1.-smoothstep(.0,.135,abs(r-2.76*open)));
         float thread=pow(.5+.5*cos(39.*r+.4*sin(6.*theta)-2.4*uTime),18.);
         p.y+=.07*shock+.019*sin(8.*p.x+4.*p.z+uTime)*edge;
-        strength+=edge*(.24*thread+.32*wave)+1.95*shock;
+        float bank=smoothstep(.36,1.04,r)*(1.-smoothstep(1.,2.84,r));
+          float snow=uMix.x*bank;
+          p.y+=.056*snow*(.83+.5*sin(4.*theta+4.*r));
+          strength+=edge*(.24*thread+.32*wave)+1.95*shock+snow*(.23+.67*glint);
+          light=mix(light,vec3(.56,.78,1.),snow*.66);
+          diameter+=snow*2.2;
         light=mix(light,vec3(1.,.87,.48),shock);
         diameter+=4.*shock+1.85*wave;
         // Larger dim points make pools of light underneath the sharp crystals.

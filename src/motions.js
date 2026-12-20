@@ -1,3 +1,33 @@
+// Keep the same target while the index curls into a pinch. A neighbouring
+// object has to win by a margin and stay closer for several observations.
+export function targetLock() {
+  let candidate,since,last=-Infinity;
+  return {
+    locked:null,until:0,
+    reset() { this.locked=candidate=null; this.until=0; },
+    point(items,x,y,radius,now) {
+      if(now>this.until) this.locked=null;
+      let near,best=radius;
+      for(const item of items) {
+        if(item.visible===false || item.alpha<.31) continue;
+        const d=Math.hypot(item.x-x,item.y-y)-(item===this.locked ? .22*radius : 0);
+        if(d<best) {best=d;near=item;}
+      }
+      if(near!==candidate || now-last>225) {candidate=near;since=now;}
+      last=now;
+      if(!near) return {x,y,progress:0};
+      const hold=this.locked ? 160 : 85;
+      if(near===this.locked || now-since>=hold) {
+        this.locked=near;
+        this.until=now+2200;
+      }
+      const progress=near===this.locked ? 1 : (now-since)/hold;
+      const pull=.55+.45*progress;
+      return {x:x+(near.x-x)*pull,y:y+(near.y-y)*pull,progress};
+    }
+  };
+}
+
 // The path is in screen coordinates, with positive y upwards. Keep one
 // short stroke, then forget it on completion, a tracking gap or a large jump.
 export function strokeTracker() {

@@ -1,6 +1,6 @@
 # 冬夜来信
 
-[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=swift-15.2) · [重看雪夜开场](https://linwwzz.github.io/winter-night/?v=swift-15.2#intro) · [直接看树](https://linwwzz.github.io/winter-night/?v=swift-15.2#tree) · [看爱心转场](https://linwwzz.github.io/winter-night/?v=swift-15.2#heart-demo) · [看照片转场](https://linwwzz.github.io/winter-night/?v=swift-15.2#photo-demo)
+[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=aurora-16.1) · [重看雪夜开场](https://linwwzz.github.io/winter-night/?v=aurora-16.1#intro) · [直接看树](https://linwwzz.github.io/winter-night/?v=aurora-16.1#tree) · [看爱心转场](https://linwwzz.github.io/winter-night/?v=aurora-16.1#heart-demo) · [看照片转场](https://linwwzz.github.io/winter-night/?v=aurora-16.1#photo-demo)
 
 首次打开会自动播放约 3 秒的雪夜开场。雪橇飞过时，松树从下往上聚拢、点灯。点「跳过开场」、轻点夜空或按 Esc 都可以跳过。在同一浏览器再次进入会直接看到松树。顶部「设置」可以重看开场，开关极光与流星、指尖光轨、镜头运镜与景深。输入最多 16 个字，点「点亮文字」就能把星光聚成名字或祝福。
 
@@ -13,6 +13,15 @@
 移动鼠标或手指，附近的星光和雪花会跟随旋转。双击夜空可放烟花，长按树顶星星可点灯，在爱心下持续比心或长按画面可触发流星雨。点顶部「沉浸」或按 I 键隐藏界面，轻点空白处或按 Esc 退出。沉浸时已开启的手势仍然有效。
 
 底部「音乐」可以开关轻柔电钢琴版《铃儿响叮当》，节奏为每分钟 105 拍。浏览器限制自动播放时，轻触页面即可开始播放。静音选择会保存在当前浏览器中。
+
+## 互动玩法
+
+点击底部「玩法」进入星空相册、掌心接雪或空中写字。打开礼盒也能选取悬浮的小礼物。使用手势时，食指靠近目标会自动吸附。看到「已锁定」后有约 2 秒可换成捏合动作，指向另一份礼物或照片稍停即可换选。
+
+- [星空相册](https://linwwzz.github.io/winter-night/?v=aurora-16.1#orbit) 中，张掌移动可旋转星空。捏合后外圈变成薄荷绿，松开两指查看。也可以拖动星空，点照片查看。
+- [礼盒](https://linwwzz.github.io/winter-night/?v=aurora-16.1#parcels) 周围的小礼物亮起金色外圈后，捏合即可拆开。也可以直接点击。
+- [空中写字](https://linwwzz.github.io/winter-night/?v=aurora-16.1#ink) 时伸食指落笔，收起食指稍停再换笔。可以撤销笔画，点「点亮」让笔迹飞回树上。
+- [掌心接雪](https://linwwzz.github.io/winter-night/?v=aurora-16.1#snow) 时握拳聚成雪球，张手释放烟花。
 
 ## 手势与相册
 
@@ -28,21 +37,21 @@
 
 从「手势提示」进入「校准手势」，按提示依次张掌、握拳、捏合、指尖比心。校准值仅保存在当前浏览器，点「重置」即可清除。在树、散开或爱心状态下，伸食指指向照片球，等金色外圈亮起后捏合，即可打开选中的照片。
 
-点击「自定义相册」添加和排序照片。点照片球会展开金色相框，左右拖动或按方向键可以翻页。摄像头画面在浏览器内处理，自选照片只保存在当前浏览器中。网站自带八张 AI 生成的节日示例图。小图随页面加载，点开后自动切换成高清图。支持 AVIF 的浏览器优先读取较小的文件，也保留了 WebP 版本。手势识别的两个主要压缩文件合计约 6.02 MB，支持缓存的浏览器可分别复用，也可继续使用已缓存的旧版模型。首次加载时仍能看动画、切换造型和打开相册。摄像头只在开启手势或校准后使用。
+点击「自定义相册」添加和排序照片。点照片球会展开金色相框，左右拖动或按方向键可以翻页。摄像头画面在浏览器内处理，自选照片只保存在当前浏览器中。网站自带八张 AI 生成的节日示例图。小图随页面加载，点开后自动切换成高清图。支持 AVIF 的浏览器优先读取较小的文件，也保留了 WebP 版本。手势识别的两个主要压缩文件合计约 5.37 MB，支持缓存的浏览器可分别复用，也可继续使用已缓存的旧版模型。首次加载时仍能看动画、切换造型和打开相册。摄像头只在开启手势或校准后使用。
 
 ## 写贺卡
 
 点顶部信封，填好称呼和祝福，选择照片和音乐。点「预览贺卡」看松树点灯、礼盒打开，烟花过后照片依次出现。星光写出收信人的名字，最后一颗爱心围住第一张照片。
 
-- 「复制祝福链接」只分享称呼和祝福，使用示例照片和默认音乐。
+- 「复制文字链接」只分享称呼和祝福，使用示例照片和默认音乐。
 - 「导出贺卡」生成可离线打开的 HTML 文件，会保留当前主题，包含你选入的照片和音乐。收件人可以提取这些素材。
-- 「导出竖屏视频」在支持录制的浏览器中生成 720 × 1280 视频。录制时请保持页面在前台。网页会在下载前检查是否有画面，能跳转的视频还会抽查点灯和开盒片段。如果 MP4 没有录到完整画面，支持 WebM 的浏览器可以在同一页面再次导出，改用 WebM。
+- 「导出视频」可选竖屏或横屏、720p 或 1080p，帧率可选每秒 30 或 60 帧。录制时请保持页面在前台。网页会在下载前检查是否有画面，能跳转的视频还会抽查点灯和开盒片段。如果 MP4 没有录到完整画面，支持 WebM 的浏览器可以在同一页面再次导出，改用 WebM。
 - 「保存画面」生成 PNG 图片，包含画面中可见的照片。
 
 ## 本地运行
 
-安装 Node.js 后在项目根目录运行 `npm start`，打开 [本机预览](http://127.0.0.1:48179/winter-night/)。也可以直接打开「冬夜来信-双击预览.html」离线观看。摄像头手势需要使用本机预览或 HTTPS 网站。
+安装 Node.js 后在项目根目录运行 `npm start`，打开 [本机预览](http://127.0.0.1:48181/winter-night/)。也可以直接打开「冬夜来信-双击预览.html」离线观看。摄像头手势需要使用本机预览或 HTTPS 网站。
 
-首次开发运行 `npm install`。页面模板在 `src/page.html`，样式在 `style.css`。修改源码后运行 `npm run build`，会重新生成 `index.html`、`app.js`、`assets/hand-worker.js` 和离线贺卡模板。
+首次开发运行 `npm install`。页面模板在 `src/page.html`，样式在 `style.css`。修改源码后运行 `npm run build`，会重新生成 `index.html`、`app.js`、`assets/hand-worker.js`、`sw.js` 和离线贺卡模板。
 
-渲染使用 Three.js，手势识别使用 MediaPipe Tasks Vision。`assets/hand_landmarker.task.packed.gz` 对原模型的部分权重做了量化压缩，保留了原有的手部关键点。许可说明见 [Three.js](./Three.js-LICENSE.txt) 和 [MediaPipe](./MediaPipe-LICENSE.txt)。
+渲染使用 Three.js，手势识别使用 MediaPipe Tasks Vision。`assets/hand_landmarker.task.packed.gz` 对原模型的部分权重做了量化压缩，保留了原有的手部关键点。许可说明见 [Three.js](./Three.js-LICENSE.txt)、[MediaPipe](./MediaPipe-LICENSE.txt) 和 [Brotli 解码器](./Brotli-Decoder-LICENSE.txt)。

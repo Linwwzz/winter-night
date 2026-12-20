@@ -1,6 +1,7 @@
 import thumbnails from "./thumbs.js";
 import {palettes} from "./palette.js";
 import {bindEditor} from "./album.js";
+import {bindActivities} from "./activities.js";
 import {createParticles} from "./particles.js";
 import {bindCamera} from "./camera.js";
 import {bindMusic} from "./music.js";
@@ -20,8 +21,46 @@ const nextButton=$("next-photo");
 const guide=$("gestures");
 const guideButton=$("gesture-toggle");
 const musicPosition=bindMusic($("music"));
+const menu=$("play-menu"),menuButton=$("play-toggle");
+const compact=matchMedia("(max-width:820px),(max-height:530px)");
+const tools=[document.querySelector(".choose"),guideButton,$("music")];
+function toggleMenu(open) {
+  menu.hidden=!open;
+  updateMenuLabel();
+}
+function placeTools() {
+  toggleMenu(false);
+  if (compact.matches) menu.append(...tools);
+  else menuButton.before(...tools);
+}
+compact.addEventListener("change",placeTools);
+placeTools();
+menuButton.onclick=()=>{
+  if (!guide.hidden) {
+    toggleGuide(false);
+    if (!$("lesson").hidden) $("end-lesson").click();
+    return;
+  }
+  if (menu.hidden) stopDemo();
+  toggleMenu(menu.hidden);
+};
+menu.addEventListener("click",e=>{
+  if (e.target.closest("button")) toggleMenu(false);
+});
+document.addEventListener("pointerdown",e=>{
+  if (!menu.hidden && !menu.contains(e.target) && !menuButton.contains(e.target)) toggleMenu(false);
+  if (!guide.hidden && compact.matches && e.target.closest(".scene") && $("lesson").hidden) toggleGuide(false);
+});
+function updateMenuLabel() {
+  const close=compact.matches && !guide.hidden;
+  menuButton.querySelector("span").textContent=close ? "收起" : "玩法";
+  menuButton.setAttribute("aria-controls",close ? "gestures" : "play-menu");
+  menuButton.setAttribute("aria-expanded",String(close || !menu.hidden));
+}
 function toggleGuide(open) {
+  if (open) toggleMenu(false);
   guide.hidden=!open;
+  updateMenuLabel();
   guideButton.setAttribute("aria-expanded",String(!guide.hidden));
 }
 guideButton.addEventListener("click",()=>toggleGuide(guide.hidden));
@@ -61,7 +100,7 @@ document.addEventListener("fullscreenchange",()=>{
 });
 
 let photos=photoAssets, library=photoAssets, photoIndex=-1, particles;
-let story,recording,hideTimer;
+let story,recording,hideTimer,play;
 const keepsake=$("keepsake");
 function clearFinale() {
   if (!keepsake.hidden) {
@@ -81,7 +120,7 @@ function updateHeartPhotos() {
     button.setAttribute("aria-label",`查看照片 ${i+1}`);
     const img=new Image();
     img.alt="";
-    img.src=photos[i].preview?.data || photos[i].src;
+    img.src=photos[i].thumb || photos[i].preview?.data || photos[i].src;
     button.append(img);
     const item=photos[i];
     if (item.preview) button.addEventListener("pointerdown",()=>prepareSample(item,"high"),{once:true});
@@ -111,7 +150,8 @@ try {
   console.error(error);
 }
 
-function chooseMode(mode) {
+function chooseMode(mode,keepPlay=false) {
+  if (!keepPlay) play?.exit(false);
   clearFinale();
   closeAlbum();
   particles?.globe(false);
@@ -129,7 +169,7 @@ const preferences=$("preferences"),wordInput=$("particle-text");
 let words="圣诞快乐";
 const settingsKeys=["sky","trail","lens"];
 try {
-  if (!location.hash.includes("wish=") && !document.querySelector('meta[name="winter-wish"]').content)
+  if (!/(?:^#|&)(?:wish|parcel)=/.test(location.hash) && !document.querySelector('meta[name="winter-wish"]').content)
     words=localStorage.getItem("winter-words")?.slice(0,16) || words;
 } catch {}
 function save(key,value) {
@@ -146,6 +186,7 @@ for (const [id,[name,primary,leaf,star]] of Object.entries(palettes)) {
   label.append(input,name);
   $("themes").append(label);
 }
+let applyCardTheme;
 for (const group of [$("themes"),$("quality")]) {
   const inputs=Array.from(group.querySelectorAll("input"));
   const key=inputs[0].name;
@@ -171,6 +212,10 @@ for (const group of [$("themes"),$("quality")]) {
       if (key==="quality") particles.resize(true);
     }
   }
+  if (key==="theme") applyCardTheme=value=>{
+    const input=inputs.find(i=>i.value===value);
+    if (input) apply(input);
+  };
   apply(selected || inputs.find(i=>i.checked));
   group.onchange=e=>{apply(e.target);save(key,e.target.value);};
 }
@@ -214,11 +259,16 @@ $("watch-opening").onclick=()=>{
 };
 if (!particles) $("settings").disabled=true;
 
-const canOpenGift=()=>page.dataset.mode==="gift" && page.dataset.album!=="open" && !document.querySelector("dialog[open]");
+function unwrap() {
+  if (particles.openingGift) return;
+  particles.openGift();
+  if (particles.openingGift && !reduced.matches) play.enter("parcels");
+}
+const canOpenGift=()=>!play?.active && page.dataset.mode==="gift" && page.dataset.album!=="open" && !document.querySelector("dialog[open]");
 document.querySelectorAll(".segments button").forEach(button=>{
   button.addEventListener("click",()=>{
     stopDemo();
-    if (button.dataset.mode==="gift" && canOpenGift()) particles.openGift();
+    if (button.dataset.mode==="gift" && canOpenGift()) unwrap();
     else chooseMode(button.dataset.mode);
   });
 });
@@ -251,7 +301,7 @@ addEventListener("resize",measureFrame);
 
 // Before the first 3D frame the orbs have no screen position yet.
 function photoBounds(orb) {
-  return (orbs.hidden || !orb ? nextButton : orb).getBoundingClientRect();
+  return play?.bounds(photoIndex) || (orbs.hidden || !orb ? nextButton : orb).getBoundingClientRect();
 }
 
 // Keep the image undistorted as the circular crop opens into a full-size frame.
@@ -398,7 +448,7 @@ function showNextPhoto(index=nextIndex(),direction=1,sourceBall) {
     selectOrb(orb);
     displayPhoto(item,index);
     photo.alt=item.title;
-    $("photo-title").textContent=item.title;
+    $("photo-title").textContent=item.wish || item.title;
     $("photo-count").textContent=`${index+1} / ${photos.length}`;
   }
   if (opening) {
@@ -445,6 +495,7 @@ function closeAlbum(restoreFocus=false) {
   album.style.removeProperty("--tilt-x");
   album.style.removeProperty("--tilt-y");
   particles?.album(false);
+  play?.closeImage();
   // Keep the camera clear of the returning frame, but enable the mode controls immediately.
   page.dataset.album="closing";
   nextButton.setAttribute("aria-expanded","false");
@@ -552,14 +603,17 @@ addEventListener("keydown",e=>{
     if (e.key==="Escape") recording.cancel();
     return;
   }
+  if (e.key==="Escape" && !menu.hidden) { toggleMenu(false); menuButton.focus(); return; }
   if (e.key==="Escape" && opening) { skipOpening(); return; }
   if (e.key.toLowerCase()==="r" && particles) { replay(); return; }
   if (e.key==="Escape" && !$("lesson").hidden) { $("end-lesson").click(); return; }
+  if (e.key==="Escape" && !guide.hidden) { toggleGuide(false); return; }
   const immersive=page.hasAttribute("data-immersive");
   if (e.key.toLowerCase()==="i" || (immersive && e.key==="Escape")) {
     setImmersive(!immersive);
     return;
   }
+  if (play?.key(e)) return;
   if (e.key==="ArrowLeft" || e.key==="ArrowRight") {
     turnPage(e.key==="ArrowLeft" ? -1 : 1);
     return;
@@ -575,27 +629,36 @@ addEventListener("keydown",e=>{
 });
 bindEditor({
   samples:photoAssets,
-  open:stopDemo,
+  open:()=>{stopDemo();play?.exit();},
   apply(files,initial,stored) {
     if (library!==photoAssets) library.forEach(item=>URL.revokeObjectURL(item.src));
-    library=files.length ? files.map((file,i)=>({
-      src:URL.createObjectURL(file),title:`我的照片 ${i+1}`
+    library=files.length ? files.map(({file,thumb,wish},i)=>({
+      src:URL.createObjectURL(file),thumb,wish,title:`我的照片 ${i+1}`
     })) : photoAssets;
-    if (initial && story) return;
+    if (initial && (story || location.hash.startsWith("#parcel="))) return;
     photos=library;
     photoIndex=-1;
     updateHeartPhotos();
+    if (initial) play?.refresh();
     if (!initial || !album.hidden) showNextPhoto(0);
     if (!initial) showStatus(stored ? "" : "浏览器未能保存更改。本次预览仍可使用，刷新后会还原。");
   }
 });
+play=particles && bindActivities({
+  particles,page,field,album,photos:()=>photos,choose:chooseMode,open:showNextPhoto,
+  close:closeAlbum,stop:stopDemo,guide:toggleGuide,reduced
+});
+if(!particles) document.querySelectorAll("[data-play]").forEach(btn=>btn.disabled=true);
 const camera=$("camera");
 const hands=bindCamera({
   button:camera,feed:$("camera-feed"),video:$("camera-video"),
   indicator:$("camera-indicator"),showStatus,canOpenGift,onReady:stopDemo,
+  handFrame:hand=>play?.handFrame(hand),
+  playFeedback:()=>play?.feedback,
   onGesture(state) {
     if (document.querySelector("dialog[open]")) return;
     stopDemo();
+    if (play?.gesture(state)) return;
     if (state==="planet" || state==="explode") {
       if (page.dataset.album) return;
       chooseMode("scatter");
@@ -608,7 +671,7 @@ const hands=bindCamera({
     else if (state==="toss") return;
     else if (state==="close") closeAlbum();
     else if (state==="photo") showNextPhoto(particles?.aimed);
-    else if (state==="unbox") particles?.openGift();
+    else if (state==="unbox") unwrap();
     else if (state==="pair") {
       chooseMode("heart");
       particles?.pairHeart();
@@ -616,22 +679,23 @@ const hands=bindCamera({
     else chooseMode(state);
   },
   onPair(pair,action) {
-    if (document.querySelector("dialog[open]") || page.dataset.album) return;
+    if (play?.active || document.querySelector("dialog[open]") || page.dataset.album) return;
     particles?.magic.pair(pair,action);
     if (action==="hold") stopDemo();
   },
   sweep(direction,y) {
-    if (!document.querySelector("dialog[open]") && !page.dataset.album) particles?.magic.sweep(direction,y);
+    if (!play?.active && !document.querySelector("dialog[open]") && !page.dataset.album) particles?.magic.sweep(direction,y);
   },
-  orient:(...args)=>particles?.orient(...args),
+  orient:(...args)=>{ if (!play?.active) particles?.orient(...args); },
   aim(tip,reset) {
+    if(play?.active) return false;
     const previous=particles?.aimed;
     const selected=particles?.aim(document.querySelector("dialog[open]") ? null : tip,reset);
     const current=particles?.aimed;
     if (current!==undefined && current!==previous) prefetchSample(photos[current]);
     return selected;
   },
-  meteors:()=>particles?.meteors()
+  meteors:()=>{if(!play?.active) particles?.meteors();}
 });
 if (!particles) $("replay").disabled=true;
 
@@ -757,6 +821,7 @@ function revealWish() {
 }
 
 function showStory(data,video=false) {
+  play?.exit(false);
   stopDemo();
   toggleGuide(false);
   if (!$("lesson").hidden) $("end-lesson").click();
@@ -766,6 +831,8 @@ function showStory(data,video=false) {
   $("replay").textContent="重看贺卡";
   $("recipient").textContent=story.to;
   $("blessing").textContent=story.wish;
+  $("signature").textContent=story.signature ? "— "+story.signature : "";
+  applyCardTheme(story.theme);
   $("wish").hidden=true;
   if (!album.hidden) {
     cancelAnimationFrame(frameId);
@@ -780,8 +847,9 @@ function showStory(data,video=false) {
     delete page.dataset.album;
     nextButton.setAttribute("aria-expanded","false");
   }
-  chooseMode("tree");
-  photos=story.photos.length ? story.photos.map((src,i)=>({src,title:"冬日回忆 "+(i+1)})) : photoAssets;
+  chooseMode(story.intro);
+  particles.reset();
+  photos=story.photos.length ? story.photos.map((src,i)=>({src,wish:story.notes[i],title:"冬日回忆 "+(i+1)})) : photoAssets;
   photoIndex=-1;
   updateHeartPhotos();
   musicPosition?.select(story.music);
@@ -789,7 +857,12 @@ function showStory(data,video=false) {
   // recording supplies its own live energy for the particles.
   const beat=60000/105;
   const steps=[
-    [1,()=>{lightTree();prefetchSample(photos[0]);}],
+    [1,()=>{
+      if (story.intro==="tree") lightTree();
+      else if (story.intro==="heart") particles.meteors();
+      else particles.fly();
+      prefetchSample(photos[0]);
+    }],
     [4,()=>{chooseMode("gift");page.dataset.surprise="gift";particles.openGift(true);}],
     [3,revealWish],
     [6,()=>{
@@ -821,7 +894,6 @@ function showStory(data,video=false) {
     [5,()=>{stopDemo();recording?.finish();}]
   ].map(([beats,fn])=>[Math.round(beat*beats),fn]);
   if (video) {
-    particles.reset();
     const duration=steps.reduce((sum,[delay])=>sum+delay,0);
     recording=recordStory(particles,musicPosition,story,duration,message=>{
       recording=undefined;
@@ -858,7 +930,9 @@ const openingRequested=page.hasAttribute("data-opening");
 delete page.dataset.opening;
 if (particles && greeting) showStory(greeting);
 else if (particles && openingRequested && !reduced.matches) startOpening(window.winterIntroAt);
+else if (particles && ["#orbit","#snow","#ink"].includes(location.hash)) play.enter(location.hash.slice(1));
+else if (particles && location.hash==="#parcels") {chooseMode("gift"); unwrap();}
 else if (particles && location.hash==="#heart-demo") chooseMode("heart");
 else if (particles && location.hash==="#photo-demo") { chooseMode("gift"); begin(demo,2); }
-else if (particles) replay();
+else if (particles && !location.hash.startsWith("#parcel=")) replay();
 window.winterStart?.();

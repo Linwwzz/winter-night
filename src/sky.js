@@ -35,7 +35,7 @@ export function addSky(scene,uniforms) {
     void main(){
       float side=position.z;
       float x=mix(position.x,1.-position.x,side), y=position.y;
-      float t=uTime*.21+side*3.5;
+      float t=uTime*.26+side*3.5;
       float p=x*7.+t;
       float fold=sin(p+sin(5.4*x-t)*1.4)+.44*cos(p*1.92-1.5*t);
       float w=x*45.+3.*sin(2.*p)+t*4.;
@@ -52,7 +52,7 @@ export function addSky(scene,uniforms) {
       vec3 colored=mix(uHues[1],uHues[0],.5+.5*cos(4.*x+t+side));
       hue=mix(hue,mix(colored,uHues[2],.42*y),uTint);
       float light=smoothstep(.0,.23,y)*pow(1.-y,2.1)*rays;
-      float bright=mix(1.45,.64,smoothstep(5.,11.8,uFilm));
+      float bright=mix(1.30,.84,smoothstep(5.,11.8,uFilm));
       shade=vec4(hue,light*bright*uSky*(1.-.68*uAlbum)*(.64+.36*uSkyQuality)
         *(1.-.25*side)*(.70+.23*fold+.14*uAccent));
     }`,`varying vec4 shade;void main(){gl_FragColor=shade;}`,true);

@@ -11,13 +11,27 @@
 <title>冬夜来信 · 粒子圣诞树</title>
 <script data-preview>if(location.protocol==="file:") location.replace("./冬夜来信-双击预览.html"+location.hash)</script>
 <link rel="icon" href="data:,">
-<link rel="preload" href="./app.js?v=swift-15.2" as="script" fetchpriority="high">
+<link rel="preload" href="./app.js?v=aurora-16.1" as="script" fetchpriority="high">
 <script data-warm>
+if ("serviceWorker" in navigator && isSecureContext && !navigator.connection?.saveData && !/2g/.test(navigator.connection?.effectiveType)) {
+  addEventListener("load",()=>setTimeout(async()=>{
+    try {
+      const greeting=/(?:^#|&)(?:wish|parcel)=/.test(location.hash);
+      if (!greeting && window.winterReady) {
+        await window.winterReady;
+        await new Promise(resolve=>setTimeout(resolve,500));
+      }
+      await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});
+      const registration=await navigator.serviceWorker.ready;
+      if (!greeting) registration.active?.postMessage("prepare");
+    } catch {}
+  },1200),{once:true});
+}
 if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.getUserMedia &&
-    !new URLSearchParams(location.hash.slice(1)).has("wish") && !navigator.connection?.saveData &&
+    !/(?:^#|&)(?:wish|parcel)=/.test(location.hash) && !navigator.connection?.saveData &&
     !/2g/.test(navigator.connection?.effectiveType) && window.Worker && window.OffscreenCanvas && window.createImageBitmap) {
   try {
-    const worker=new Worker("./assets/hand-worker.js?v=swift-15.2");
+    const worker=new Worker("./assets/hand-worker.js?v=aurora-16");
     window.winterHand=worker;
     worker.onerror=()=>{worker.terminate(); window.winterHand=null};
   } catch {}
@@ -51,7 +65,7 @@ svg { width:1.25em; height:1.25em; fill:none; stroke:currentColor; stroke-width:
   --base:max(clamp(20px,3.8vh,50px),env(safe-area-inset-bottom));
   --bar-bottom:var(--base);
   --guide-space:0px;
-  height:100vh; height:100dvh; position:relative; overflow:hidden;
+  height:100vh; height:100dvh; position:relative; overflow:hidden; overflow:clip;
 }
 .top { position:absolute; z-index:6; inset:max(clamp(14px,3.2vh,39px),env(safe-area-inset-top)) var(--gutter) auto; display:flex; align-items:center; gap:10px; pointer-events:none }
 .wordmark { display:flex; align-items:center; gap:12px; margin-right:auto; color:#ffe3ae; font:500 18px "Songti SC","SimSun",serif; letter-spacing:.19em; white-space:nowrap; text-shadow:0 1px 6px #000 }
@@ -135,7 +149,7 @@ h1 em { font-size:.96em; font-weight:400; letter-spacing:-.05em; color:#ffdfa9 }
 }
 .album:not([data-flight]) figure,.album:not([data-flight]) img { transition:box-shadow .14s ease-out }
 .album[data-flight] button,.album[data-flight] figcaption,.album[data-flight] figure::before,.album[data-flight] figure::after { opacity:var(--details) }
-.album figcaption { display:flex; align-items:center; gap:10px; white-space:nowrap; font-size:13px; position:absolute; left:50%; transform:translateX(-50%); top:calc(100% + 9px); text-shadow:0 1px 5px #000,0 0 10px #000; padding:0 15px }
+.album figcaption { width:max-content; max-width:96vw; display:flex; align-items:center; gap:10px; white-space:nowrap; font-size:13px; position:absolute; left:50%; transform:translateX(-50%); top:calc(100% + 9px); text-shadow:0 1px 5px #000,0 0 10px #000; padding:0 15px }
 #photo-count { font:12px system-ui,sans-serif; color:#ead9b7 }
 #photo { touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-drag:none; cursor:grab }
 #photo:active { cursor:grabbing }
@@ -204,8 +218,8 @@ dialog p { margin:6px 0 18px }
 #photo-list button:last-child { color:#ffaf9d }
 #reset-images,#save-scene { border:0; color:#ddcfb5; background:none; font-size:14px }
 #save-images,#preview-card { background:#f4da9c; color:#16160c; padding-inline:25px }
-#stationery { width:min(475px,94vw); padding-bottom:14px; scrollbar-width:thin }
-#stationery header { color:#ffe1ae }
+#stationery { width:min(475px,94vw); padding-block:0 14px; scrollbar-width:thin; scroll-padding-block:74px 12px }
+#stationery header { color:#ffe1ae; position:sticky; top:0; z-index:2; padding:14px 0 7px; background:linear-gradient(#10211f 88%,transparent) }
 #stationery .icon-button { padding:0; width:42px }
 #stationery label { display:block; font-size:13px; letter-spacing:.1em; color:#e6d5b3; margin:18px 0 }
 #stationery input { display:block; margin-top:8px; width:100%; font:inherit; font-size:16px; color:#fff7e9; border:1px solid var(--line); border-radius:8px; background:#03090973; padding:12px }
@@ -327,7 +341,8 @@ dialog p { margin:6px 0 18px }
   .page:has(.guide:not([hidden])) .album { --room:calc(100dvh - var(--head) - var(--bar-bottom) - var(--guide-space) - 97px) }
 }
 @media (max-height:554px) and (min-width:520px) {
-  #stationery { width:min(780px,96vw); padding:9px 16px 12px; max-height:95svh }
+  #stationery { width:min(780px,96vw); padding:0 16px 12px; max-height:95svh; scroll-padding-top:52px }
+  #stationery header { padding:6px 0 4px }
   #stationery h2 { font-size:19px }
   #stationery .icon-button { min-height:36px; width:36px }
   #wish-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 14px; align-items:center }
@@ -555,12 +570,135 @@ dialog p { margin:6px 0 18px }
 }
 .page[data-recording] #keepsake { max-width:min(24dvh,42vw); max-height:min(21dvh,38vw) }
 @media(max-height:530px) { #stationery .gift-note { display:none } }
+
+/* Keep the six primary actions within thumb reach on a narrow screen. */
+#play-menu,#play-bar {
+  position:absolute; bottom:calc(100% + 10px); inset-inline:0; margin:auto; width:max-content; max-width:96%; display:flex;
+  align-items:center; gap:4px; pointer-events:auto; border:1px solid #e6c5864d; border-radius:17px;
+  background:linear-gradient(150deg,#11262af7,#050f1dfc); box-shadow:0 9px 38px #0007; padding:5px; animation:show-guide .22s ease-out
+}
+#play-menu { z-index:1 }
+#play-menu button,#play-bar button { min-height:42px; padding:0 15px; background:transparent; border:0; border-radius:12px; font-size:14px; color:#f5eddc; display:flex; align-items:center; justify-content:center; white-space:nowrap; gap:8px }
+#play-menu button svg,#play-bar button svg { width:19px; height:19px; color:var(--accent) }
+#play-menu button:hover,#play-bar button:hover,#play-menu button[aria-pressed=true] { background:#ffecbd19; color:#ffe3a6 }
+#play-bar { gap:2px; padding:2px 4px 2px 14px; border-radius:23px; max-width:min(96vw,680px) }
+#play-tip { text-align:left; color:#fff3da; font-size:13px; text-wrap:balance; padding-block:5px }
+#play-bar button { padding:0 9px; color:var(--accent); min-width:40px; font-size:13px }
+#play-bar button:disabled { opacity:.35 }
+#play-bar #play-exit { padding:0; border-radius:100% }
+.controls:has(:is(#play-menu,#gestures):not([hidden])) #play-bar,.page[data-album] #play-bar { display:none }
+.page[data-play] .intro,.page[data-play] #skip,.page[data-play] .heart-photos { opacity:0; visibility:hidden }
+.page[data-play] .heart-photos button { visibility:hidden!important; pointer-events:none }
+.page[data-play] .field { cursor:crosshair; touch-action:none }
+.page[data-play=orbit] .field { cursor:grab }
+.page[data-play]:not([data-play=parcels]):not([data-album]) .segments button[aria-pressed="true"] { background:transparent; box-shadow:none; color:#e1e8e4 }
+.page[data-play]:not([data-play=parcels]) .segments button[aria-pressed="true"] svg { color:#f1d39b }
+.page[data-play] .control-main #play-toggle { box-shadow:inset 0 0 0 1px #ffdaa773; background:#ffe9bc19 }
+#confirmation { --fill:0turn; position:absolute; left:0; top:0; z-index:6; width:41px; height:41px; border:1px solid #ffebbf50; border-radius:50%; pointer-events:none; transition:transform 75ms linear; filter:drop-shadow(0 0 5px #ffc869aa) }
+#confirmation i { position:absolute; inset:-1px; border-radius:50%; background:conic-gradient(#fff6dd,var(--accent) var(--fill),transparent var(--fill)); mask:radial-gradient(closest-side,transparent 79%,#000 83%) }
+#confirmation[data-flash]::after { content:""; position:absolute; inset:0; border:2px solid #fff0b3; border-radius:50%; animation:recognised .48s ease-out forwards }
+@keyframes recognised { to { scale:2.7; opacity:0 } }
+@media(max-width:1100px) and (min-width:761px) { .control-main button { padding-inline:10px; gap:5px } .control-main .long-label { display:none } }
+@media(max-width:820px),(max-height:530px) {
+  #play-menu { max-width:min(96vw,460px); width:100%; display:grid; grid-template-columns:repeat(3,1fr); gap:2px; padding:6px }
+  #play-menu button { padding:8px 3px; font-size:13px; gap:5px; flex-direction:column; border-radius:11px; min-height:58px }
+  #play-menu #music svg { margin:0 }
+  #play-menu #music { gap:5px }
+  #play-menu .long-label { display:inline }
+  #play-menu #gesture-toggle::after { display:none }
+  #play-tip { font-size:12px; line-height:1.5 }
+  #play-bar button { padding:0 7px; font-size:12px; min-height:39px }
+}
+@media(max-width:760px),(max-height:530px) { .control-main button { font-size:12px; min-height:48px; gap:4px } .control-main { width:min(96vw,534px) } }
+@media(max-height:430px) { #play-menu button { flex-direction:row; min-height:42px } #play-tip { padding-block:0 } #play-bar,#play-menu { bottom:calc(100% + 4px) } }
+
+#play-objects { position:absolute; inset:0; z-index:2; pointer-events:none; touch-action:none }
+#play-objects button { position:absolute; top:0; left:0; width:100px; height:100px; display:block; pointer-events:auto; touch-action:none; padding:0; will-change:transform }
+#play-objects button img { display:block; width:100%; height:100%; object-fit:cover; border-radius:13px; pointer-events:none; user-select:none }
+.orbit-photo { border:3px solid #ffdd9c; border-radius:16px; box-shadow:0 0 0 3px #644019,0 0 0 4px #ffdd9273,0 5px 27px #ffcc7650; background:#061729; transition:box-shadow .22s }
+.orbit-photo[data-hot],.orbit-photo:hover { outline:2px solid #fff7df; outline-offset:8px; box-shadow:0 0 25px #ffcb73,0 0 55px #ffcb73a8 }
+.orbit-photo[data-held] { outline:3px solid #9cffe2; box-shadow:0 0 25px #66efc0,0 0 55px #66efc0a8 }
+.floating-parcel { background:none; border-radius:50%; border:1.5px solid transparent }
+.floating-parcel[data-hot],.floating-parcel:hover { border-color:#ffe1a5; box-shadow:0 0 22px #ffda8fa8,inset 0 0 20px #ffe4b380; background:none }
+.floating-parcel[data-hot]::after { content:""; position:absolute; inset:-12px; border:3px solid #fff4c2; border-radius:50%; box-shadow:0 0 0 2px #4a2909aa,0 0 20px #ffca58,inset 0 0 14px #ffd77b; pointer-events:none }
+.page[data-play=orbit] .scene::before,.page[data-play=ink] .scene::before,.page[data-play=snow] .scene::before {
+  background:radial-gradient(ellipse at 50% 44%,#24203f 0%,#0a1630 42%,#010510 100%); opacity:.77
+}
+.page[data-play] #album:not([data-flight]) #photo {
+  scale:var(--inspect,1); transform-origin:center;
+  clip-path:inset(calc(50% - 50% / var(--inspect,1)));
+  transition:scale .13s linear,clip-path .13s linear
+}
+.page[data-play] #album:not([data-flight]) figure { isolation:isolate }
+.page[data-play] #photo-card .close-photo { z-index:3 }
+.page[data-play] #photo-card figcaption { z-index:2 }
+#photo-title { max-width:min(40vw,360px); white-space:normal; text-align:center; overflow-wrap:anywhere }
+#photo-list input { display:block; border:0; background:#070f1b9c; border-block:1px solid #ffda9b35; font-size:13px; width:100%; padding:8px; color:#ffe6ad }
+#photo-list input::placeholder { color:#abbabe }
+#photo-list input:focus { outline:1px solid var(--accent); outline-offset:-2px }
+@media(max-width:390px){ #photo-list {grid-template-columns:repeat(2,minmax(0,1fr))} }
+
+/* The sender's signature is revealed with the final heart. */
+#signature { display:none }
+.page[data-ending] #signature:not(:empty) { display:block; margin-top:.48em; font:italic 1.08em/1.3 "Kaiti SC","KaiTi","Songti SC",serif; color:#ffe0ac; animation:unwrap .9s ease-out }
+#stationery .card-pair,.video-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+#stationery .card-pair label { margin-bottom:0; min-width:0 }
+#stationery .card-style { display:flex; align-items:center; gap:8px; margin-block:0 12px }
+#stationery select { font:inherit; display:block; background:#081620; border:1px solid var(--line); border-radius:8px; padding:9px 6px; color:#f9e5bf; min-width:0; width:100%; cursor:pointer; outline-offset:3px }
+#stationery .card-style select { flex:1; padding:7px 8px; margin-left:8px }
+#stationery .gift-note { margin-top:4px }
+#stationery .card-panel { padding-top:12px; grid-column:1/-1; border-top:1px solid #e9cd932e; margin-top:6px }
+#stationery .card-panel label { margin:0; min-width:0; font-size:12px; letter-spacing:0 }
+#stationery .card-panel p { margin:9px 0; line-height:1.55; font-size:12px; color:#e3e3d9 }
+#stationery .card-panel .outline { width:100%; color:#ffe2a4 }
+#stationery .video-row { grid-template-columns:1.26fr 1fr 1fr; gap:8px }
+#stationery .video-row select { margin-top:6px; padding-inline:4px; font-size:13px }
+#video-options[aria-expanded=true] { color:#ffda84 }
+@media (max-height:554px) and (min-width:520px) {
+  #stationery .gift-note,#stationery .card-style { grid-column:1/-1; margin:0 }
+  #stationery .card-style select { flex:none; width:165px; padding:4px }
+  #stationery .card-panel { display:grid; grid-template-columns:3fr 1fr; align-items:end; gap:6px 14px }
+  #stationery .card-panel p { grid-column:1; margin:0 }
+  #record-card { grid-column:2; grid-row:1 }
+}
+@media (max-width:360px) { #stationery .video-row { gap:4px } #stationery .video-row select { font-size:12px } }
+.page[data-landscape],body:has(.page[data-landscape]) #recording canvas { width:min(177.77778dvh,100vw); height:min(100dvh,56.25vw) }
+.page[data-landscape] .album:not([data-flight]) img { max-width:min(110dvh,62vw); max-height:min(68dvh,38.25vw) }
+.page[data-landscape] #keepsake { max-width:min(38dvh,21.375vw); max-height:min(29dvh,16.31vw) }
+.page[data-recording] .album figure { padding:min(1.42dvh,2.3vw) }
+
+.delivery-row { display:grid; grid-template-columns:minmax(0,1fr) 86px; gap:10px; align-items:end }
+#stationery .delivery-row input,#stationery #card-url { padding:8px; font-size:13px; min-height:36px }
+#stationery .delivery-row select { margin-top:8px }
+#delivery[aria-expanded=true] { color:#ffda84 }
+#stationery .share-actions { flex-wrap:wrap; gap:0 clamp(7px,1.65vw,17px) }
+#stationery #delivery-status { margin:5px 0 0; color:#ffe2a0 }
+#stationery #delivery-status:empty { display:none }
+#sealed { text-align:center; max-width:min(354px,90vw); padding-block:24px }
+#sealed>svg { margin:2px auto 10px; width:40px; height:40px; color:#f8cf88 }
+#sealed p { color:#efe4c9; margin-block:12px 18px }
+#countdown { font-size:26px; letter-spacing:2px; color:#ffda8e; font-variant-numeric:tabular-nums; margin-bottom:18px }
+#countdown:empty { display:none }
+@media(max-width:440px) {
+  #stationery .share-actions { gap:0; justify-content:space-around }
+  #stationery .share-actions button { padding-inline:3px; font-size:12px }
+  #stationery .delivery-row { grid-template-columns:minmax(0,1fr) 72px; gap:5px }
+  #stationery .delivery-row input { min-width:0; padding-inline:2px; font-size:12px }
+}
+@media(max-height:554px) and (min-width:520px) {
+  #stationery #share-panel { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center }
+  #stationery #share-panel p { grid-column:auto }
+}
 </style>
-<script defer fetchpriority="high" src="./app.js?v=swift-15.2" onerror="document.getElementById('retry').hidden=false"></script>
+<script defer fetchpriority="high" src="./app.js?v=aurora-16.1" onerror="document.getElementById('retry').hidden=false"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="stars-icon" viewBox="0 0 24 24"><path d="M9.5 4.5C10.5 11 11 12 17 13c-6 1-6.5 2-7.5 8.5C8.5 15 8 14 2 13c6-1 6.5-2 7.5-8.5ZM18 2v6m-3-3h6m-2 12v4m-2-2h4"/></symbol>
+  <symbol id="play-icon" viewBox="0 0 24 24"><path d="m3 21 14-14m-6 6 2 2 6-6-2-2M5 2v6M2 5h6m10 9v7m-3.5-3.5h7M14 2v3m-1.5-1.5h3"/></symbol>
+  <symbol id="orbit-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><ellipse cx="12" cy="12" rx="12" ry="3.7" transform="rotate(-31 12 12)"/><path d="M5 2v4M3 4h4m11 13v5m-2.5-2.5h5"/></symbol>
+  <symbol id="pen-icon" viewBox="0 0 24 24"><path d="m4 17 1-5L16 1l4 4L9 16l-5 1Zm9-13 4 4M2 21c6-4 8 2 13-1M19 12v7m-3.5-3.5h7"/></symbol>
+  <symbol id="snow-icon" viewBox="0 0 24 24"><path id="flake-arm" d="M12 1v22M8 4l4 3 4-3M8 20l4-3 4 3"/><use href="#flake-arm" transform="rotate(60 12 12)"/><use href="#flake-arm" transform="rotate(120 12 12)"/></symbol>
   <symbol id="letter-icon" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="15" rx="2"/><path d="m3 6 9 7 9-7M3 19l6-7m12 7-6-7"/></symbol>
   <symbol id="expand-icon" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
   <symbol id="shrink-icon" viewBox="0 0 24 24"><path d="M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5"/></symbol>
@@ -691,13 +829,15 @@ dialog p { margin:6px 0 18px }
       <div class="date" aria-hidden="true">December &nbsp; 2026</div>
       <h1><span>Merry</span><em>Christmas</em></h1>
       <p class="tagline">划过夜空，让星光跟着指尖走。</p>
-      <p id="wish" hidden><span id="recipient"></span><span id="blessing"></span></p>
+      <p id="wish" hidden><span id="recipient"></span><span id="blessing"></span><span id="signature"></span></p>
     </div>
     <div class="scene">
       <div id="field" class="field" role="img" aria-label="由发光粒子组成的圣诞树"></div>
       <div id="heart-photos" class="heart-photos"></div>
       <img id="keepsake" alt="贺卡照片" hidden>
       <i id="finger" aria-hidden="true" hidden></i>
+      <div id="play-objects" hidden></div>
+      <i id="confirmation" aria-hidden="true" hidden><i></i></i>
     </div>
     <section id="album" class="album" aria-label="冬日相册" hidden>
       <figure id="photo-card">
@@ -723,8 +863,20 @@ dialog p { margin:6px 0 18px }
       <button id="next-photo" class="outline" aria-expanded="false" aria-controls="album"><svg aria-hidden="true"><use href="#photo-icon"/></svg>翻照片</button>
       <button class="choose" aria-label="自定义相册" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12h10m-5-5v10"/></svg><span><span class="long-label">自定义</span>相册</span></button>
       <button id="gesture-toggle" class="outline" aria-label="手势提示" aria-expanded="false" aria-controls="gestures"><svg aria-hidden="true"><use href="#hand-palm"/></svg><span><span class="long-label">手势</span>提示</span></button>
-      <button id="music" class="outline" aria-label="开启音乐" aria-pressed="false"><svg aria-hidden="true"><use href="#mute-icon"/></svg><span class="long-label">开启</span>音乐</button>
+      <button id="music" class="outline" aria-label="开启音乐" aria-pressed="false"><svg aria-hidden="true"><use href="#mute-icon"/></svg><span><span class="long-label">开启</span>音乐</span></button>
+      <button id="play-toggle" class="outline" aria-expanded="false" aria-controls="play-menu"><svg aria-hidden="true"><use href="#play-icon"/></svg><span>玩法</span></button>
     </div>
+    <section id="play-menu" aria-label="互动玩法" hidden>
+      <button id="play-orbit" data-play="orbit"><svg aria-hidden="true"><use href="#orbit-icon"/></svg>星空相册</button>
+      <button id="play-snow" data-play="snow"><svg aria-hidden="true"><use href="#snow-icon"/></svg>掌心接雪</button>
+      <button id="play-ink" data-play="ink"><svg aria-hidden="true"><use href="#pen-icon"/></svg>空中写字</button>
+    </section>
+    <section id="play-bar" hidden>
+      <span id="play-tip" role="status"></span>
+      <button id="play-undo" hidden>撤一笔</button>
+      <button id="play-done" hidden>点亮</button>
+      <button id="play-exit" aria-label="退出玩法"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
+    </section>
     <section id="gestures" class="guide" aria-label="手势提示" hidden>
     <dl class="gestures">
       <div><dt><svg aria-hidden="true"><use href="#hand-fist"/></svg>握拳</dt><dd>聚成树</dd></div>
@@ -771,6 +923,10 @@ dialog p { margin:6px 0 18px }
     <div><dt>托起爱心</dt><dd>两手捧成碗状，等小爱心出现，再快速上托放烟花。</dd></div>
     <div><dt>挥动手掌</dt><dd>张开五指，向左或右快挥，带起一阵星尘。</dd></div>
     <div><dt>食指作画</dt><dd>在树上划过点亮树枝，画圆留光环，画心点亮爱心。回到起点完成图形。</dd></div>
+    <div><dt>星空相册</dt><dd>在底部「玩法」进入。移动手掌转动星空，伸食指选照片，捏合再松开查看。双手张开可放大，合拢可返回。</dd></div>
+    <div><dt>掌心接雪</dt><dd>移动手掌接住雪花，握拳聚成水晶球，张手放烟花。也可以直接点击。</dd></div>
+    <div><dt>空中写字</dt><dd>竖起食指写字，收起食指换一笔。停笔后，金色笔迹飞向松树。</dd></div>
+    <div><dt>照片礼物</dt><dd>手动开盒后，点悬浮的小礼物，或指向它再捏合，拆出照片和祝福。</dd></div>
   </dl>
   <p>也可以在夜空按住鼠标或用手指画圈、画心。先在设置里打开「指尖光轨」。</p>
 </dialog>
@@ -812,8 +968,14 @@ dialog p { margin:6px 0 18px }
   </header>
   <form id="wish-form" autocomplete="off">
     <p class="gift-note">礼盒打开后，照片依次出现。第一张会留在最后的爱心里。</p>
-    <label>送给<input id="to" maxlength="10" placeholder="收信人的名字（选填）"></label>
+    <div class="card-pair">
+      <label>送给<input id="to" maxlength="10" placeholder="收信人（选填）"></label>
+      <label>落款<input id="signed" maxlength="12" placeholder="你的名字（选填）"></label>
+    </div>
     <label>祝福<input id="greeting" maxlength="24" placeholder="愿你岁岁平安，心中常有星光。"></label>
+    <label class="card-style">开场<select id="opening-style">
+      <option value="tree">点亮圣诞树</option><option value="gift">拆开礼物</option><option value="heart">星光与心跳</option>
+    </select></label>
     <div class="media-row">
       <svg aria-hidden="true"><use href="#photo-icon"/></svg>
       <span id="photo-info">示例照片</span>
@@ -829,17 +991,51 @@ dialog p { margin:6px 0 18px }
       <button type="button" id="clear-music" aria-label="恢复默认音乐" hidden>×</button>
       <input id="card-music" type="file" accept="audio/*" hidden>
     </div>
-    <p id="wish-info" role="status">只有你在这里选的照片和音乐会随贺卡分享。素材在本机处理。</p>
+    <p id="wish-info" role="status">只有这里选入的照片和音乐会随贺卡分享。导出文件在本机完成。</p>
     <footer>
       <button id="save-card" class="outline" type="button">导出贺卡</button>
       <button class="outline" id="preview-card">预览贺卡</button>
     </footer>
     <div class="share-actions">
       <button id="save-scene" type="button" title="保存当前画面和照片">保存画面</button>
-      <button id="record-card" type="button" hidden>导出竖屏视频</button>
-      <button id="copy-link" type="button" hidden>复制祝福链接</button>
+      <button id="video-options" type="button" aria-controls="video-panel" aria-expanded="false" hidden>导出视频</button>
+      <button id="copy-link" type="button" hidden>复制文字链接</button>
+      <button id="delivery" type="button" aria-controls="share-panel" aria-expanded="false" hidden>专属链接</button>
     </div>
+    <section id="video-panel" class="card-panel" aria-label="视频导出设置" hidden>
+      <div class="video-row">
+        <label>画幅<select id="orientation"><option value="portrait">竖屏 9∶16</option><option value="wide">横屏 16∶9</option></select></label>
+        <label>清晰度<select id="definition"><option value="1080">1080p</option><option value="720">720p</option></select></label>
+        <label>目标帧率<select id="framerate"><option value="30">30 帧</option><option value="60">60 帧</option></select></label>
+      </div>
+      <p id="record-info"></p>
+      <button class="outline" id="record-card" type="button">开始录制</button>
+    </section>
+    <section id="share-panel" class="card-panel" aria-label="专属贺卡链接" hidden>
+      <div class="delivery-row">
+        <label>拆信时间（留空立即打开）<input id="unlock" type="datetime-local" step="1"></label>
+        <label>可查看<select id="lifetime"><option value="1">1 天</option><option value="7" selected>7 天</option><option value="30">30 天</option></select></label>
+      </div>
+      <p id="delivery-note"></p>
+      <button class="outline" id="create-link" type="button">生成含照片和音乐的链接</button>
+      <div id="share-result" hidden>
+        <input id="card-url" type="text" readonly aria-label="贺卡链接">
+        <div class="share-actions">
+          <button id="share-copy" type="button">复制链接</button>
+          <button id="share-stop" type="button">停止分享</button>
+        </div>
+      </div>
+      <p id="delivery-status" role="status"></p>
+    </section>
   </form>
+</dialog>
+<dialog id="sealed" aria-labelledby="delivery-title">
+  <svg aria-hidden="true"><use href="#letter-icon"/></svg>
+  <h2 id="delivery-title">一封冬夜来信</h2>
+  <p id="delivery-message" role="status">正在拆信…</p>
+  <div id="countdown" role="timer"></div>
+  <button id="reload-card" class="outline" hidden>重试</button>
+  <button id="return-home" class="outline">先去看雪</button>
 </dialog>
 <dialog id="editor" aria-labelledby="editor-title">
   <header>

@@ -84,12 +84,15 @@ export function addParcels(group,presentTips,photoTips,trinkets,uniforms) {
       void main(){
         float a=pin.x+uTurn;
         float front=smoothstep(-.16,.36,sin(a));
-        float swing=.16*sin(uTime*1.43+sway.x);
+        float swing=.22*sin(uTime*1.43+sway.x)+.06*sin(uTime*2.27+sway.x*.37);
         float yaw=sway.y==1. ? a+.54 : .43*cos(1.6*uTime+sway.x);
         vec3 p=position;
         p.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*p.xz;
         p.xy=mat2(cos(swing),sin(swing),-sin(swing),cos(swing))*p.xy;
         p+=vec3(pin.y*cos(a),pin.z,pin.y*sin(a));
+      float reach=pin.y*.47;
+      float breeze=sin(uTime*1.08+pin.z*2.2)+.34*sin(uTime*2.12+pin.y*sin(pin.x));
+      p.xy+=vec2(reach*reach,reach)*.033*breeze;
         vec4 eye=modelViewMatrix*vec4(p*uScale.x,1.);
         gl_Position=projectionMatrix*eye;
         float wave=pow(.5+.5*cos(pin.z*3.-3.6*uTime+sway.x*.32),7.);
