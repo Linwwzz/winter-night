@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node preview.cjs",
-    "build": "esbuild src/app-entry.js --bundle --minify --target=es2022 --external:./assets/* --outfile=app.js && esbuild src/hand-worker.js --bundle --minify --target=es2022 --define:import.meta.url=self.location.href --outfile=assets/hand-worker.js && node standalone.cjs"
+    "build": "esbuild src/app-entry.js --bundle --minify --target=es2022 --loader:.mp3=dataurl --external:./assets/hand-model.mjs* --outfile=app.js && esbuild src/hand-worker.js --bundle --minify --target=es2022 --define:import.meta.url=self.location.href --outfile=assets/hand-worker.js && node standalone.cjs"
   },
   "dependencies": {
     "three": "0.179.1"

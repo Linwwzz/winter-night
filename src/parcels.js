@@ -74,7 +74,7 @@ export function addParcels(group,presentTips,photoTips,trinkets,uniforms) {
   const ornaments=new Points(geo,new ShaderMaterial({
     uniforms,transparent:true,blending:AdditiveBlending,depthWrite:false,
     vertexShader:`${colorShader}
-      uniform float uTurn,uTime,uPixel,uAccent,uFilm,uBloom;
+      uniform float uTurn,uTime,uPixel,uAccent,uFilm,uBloom,uWonder;
       uniform vec4 uMix;
       uniform vec3 uScale;
       attribute vec3 pin;
@@ -98,6 +98,7 @@ export function addParcels(group,presentTips,photoTips,trinkets,uniforms) {
         float wave=pow(.5+.5*cos(pin.z*3.-3.6*uTime+sway.x*.32),7.);
         float flare=pow(.5+.5*sin(uTime*3.2+float(gl_VertexID)),5.);
         float lit=front*smoothstep(.49,.96,uMix.x)*smoothstep(8.22,9.7,uFilm)*(1.-uBloom);
+        lit*=1.-smoothstep(.5,1.52,uWonder)*(1.-smoothstep(4.,5.,uWonder));
         shade=vec4(palette(tint.rgb),lit*tint.a*(.68+.54*wave+.48*flare+.16*uAccent));
         gl_PointSize=max(1.,uPixel*(sway.y==2. ? 2.45 : 3.25+.95*flare)*15./-eye.z);
       }`,

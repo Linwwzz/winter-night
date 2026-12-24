@@ -93,7 +93,7 @@ export function detectHand(model,image,now) {
   const result=model.detectForVideo(image,now);
   const [hand,other]=result.landmarks;
   if (!hand) return {hand};
-  const frame={hand,world:result.worldLandmarks[0]};
+  const frame={hand,world:result.worldLandmarks[0],side:result.handedness?.[0]?.[0]?.categoryName};
   if (other) frame.second={hand:other,world:result.worldLandmarks[1]};
   let pixels=image;
   if (!(image instanceof ImageData)) {

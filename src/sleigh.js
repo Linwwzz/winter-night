@@ -2,6 +2,7 @@ import {AdditiveBlending, BufferGeometry, DynamicDrawUsage, InterleavedBuffer,
   InterleavedBufferAttribute, Points, ShaderMaterial, Vector2, Vector3} from "three";
 
 import {colorShader} from "./palette.js";
+import {effect} from "./fx.js";
 
 const waveDelay=.80, launchGap=.10, airTime=1.25, fireworkTime=.86;
 export const unboxDuration=.34+3*waveDelay+3*launchGap+airTime+fireworkTime+.05;
@@ -199,6 +200,7 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent,u
   let keepsakes=[];
   let sparkCount=56,flightStart=0,surprise=false;
   function firework(m,t,i,radius,[red,green,blue]) {
+    if(t<.075) effect("burst");
     const flash=Math.max(0,1-5*t);
     if (flash>0) {
       dot(m,0,0,-116,red,green,blue,.75*flash);
@@ -208,10 +210,18 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent,u
     for (let j=0;j<sparkCount;j++) {
       const angle=j*2.39996+i*1.73, z=2*(j+.5)/sparkCount-1;
       const spread=radius*Math.sqrt(1-z*z)*(.88+.14*Math.sin(j*17+i));
-      const vx=Math.cos(angle)*spread,vy=Math.sin(angle)*spread;
+      const shape=i%5;
+      let vx=Math.cos(angle)*spread,vy=Math.sin(angle)*spread;
+      if(shape===1) { vx=Math.cos(angle)*radius;vy=Math.sin(angle)*radius*.79+.2*vx; }
+      if(shape===2) {
+        vx=radius*Math.sin(angle)**3;
+        vy=radius*(-13*Math.cos(angle)+5*Math.cos(2*angle)+2*Math.cos(3*angle)+Math.cos(4*angle))/16;
+      }
+      if(shape===3) {vx*=.82;vy=-Math.abs(vy)-radius*.16;}
+      if(shape===4) {vx*=.48;vy-=radius*.46;}
       const fade=Math.min(1,(1-t)*2.4)*(.83+.17*Math.cos(42*t+j));
       // Split a few jets once, with gravity and a longer fade for the embers.
-      if (j%6===0 && t>.37) {
+      if (shape!==1 && shape!==2 && j%6===0 && t>.37) {
         const age=(t-.37)/.63, dist=radius*.33*age*(1.57-.57*age);
         const ox=.76*vx,oy=.76*vy+.09*radius;
         for (let n=0;n<11;n++) {
@@ -221,14 +231,15 @@ export function createSleigh(scene,group,camera,{uGiftTime,uScale,uMix,uAccent,u
           dot(m,ox+dx*.86,oy+dy*.87,-5,red,green,blue,(1-age)*.79);
         }
       }
-      for (let k=0;k<16;k++) {
+      const tails=sparkCount<50 ? 9 : 16;
+      for (let k=0;k<tails;k++) {
         const u=t-.018*k;
         if (u<0) break;
         const travel=1-.92*(1-u)**3;
         const x=vx*travel-radius*.055*u;
-        const y=vy*travel+radius*(.1*u+.36*u*u);
+        const y=vy*travel+radius*(.1*u+(shape>=3 ? 1.1 : .36)*u*u);
         const size=(k===0 ? 14 : 7.5)*(1+.25*z);
-        dot(m,x,y,-size,red,green,blue,fade*(1-k/16));
+        dot(m,x,y,-size,red,green,blue,fade*(1-k/tails));
       }
     }
   }

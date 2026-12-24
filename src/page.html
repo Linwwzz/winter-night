@@ -11,7 +11,7 @@
 <title>冬夜来信 · 粒子圣诞树</title>
 <script data-preview>if(location.protocol==="file:") location.replace("./冬夜来信-双击预览.html"+location.hash)</script>
 <link rel="icon" href="data:,">
-<link rel="preload" href="./app.js?v=aurora-16.1" as="script" fetchpriority="high">
+<link rel="preload" href="./app.js?v=aurora-17.2" as="script" fetchpriority="high">
 <script data-warm>
 if ("serviceWorker" in navigator && isSecureContext && !navigator.connection?.saveData && !/2g/.test(navigator.connection?.effectiveType)) {
   addEventListener("load",()=>setTimeout(async()=>{
@@ -31,14 +31,14 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
     !/(?:^#|&)(?:wish|parcel)=/.test(location.hash) && !navigator.connection?.saveData &&
     !/2g/.test(navigator.connection?.effectiveType) && window.Worker && window.OffscreenCanvas && window.createImageBitmap) {
   try {
-    const worker=new Worker("./assets/hand-worker.js?v=aurora-16");
+    const worker=new Worker("./assets/hand-worker.js?v=aurora-17.2");
     window.winterHand=worker;
     worker.onerror=()=>{worker.terminate(); window.winterHand=null};
   } catch {}
 }
 </script>
 <!-- screen -->
-<script defer fetchpriority="high" src="./app.js?v=aurora-16.1" onerror="document.getElementById('retry').hidden=false"></script>
+<script defer fetchpriority="high" src="./app.js?v=aurora-17.2" onerror="document.getElementById('retry').hidden=false"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -177,7 +177,7 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
       <div class="date" aria-hidden="true">December &nbsp; 2026</div>
       <h1><span>Merry</span><em>Christmas</em></h1>
       <p class="tagline">划过夜空，让星光跟着指尖走。</p>
-      <p id="wish" hidden><span id="recipient"></span><span id="blessing"></span><span id="signature"></span></p>
+      <p id="wish" hidden><span id="recipient"></span><span id="blessing"></span><span id="signature"></span><button type="button" class="outline" id="hear-wish" hidden>听语音祝福</button></p>
     </div>
     <div class="scene">
       <div id="field" class="field" role="img" aria-label="由发光粒子组成的圣诞树"></div>
@@ -185,6 +185,18 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
       <img id="keepsake" alt="贺卡照片" hidden>
       <i id="finger" aria-hidden="true" hidden></i>
       <div id="play-objects" hidden></div>
+      <div id="wish-star" hidden><img alt="冬夜回忆"><span></span></div>
+      <div id="practice-panel" hidden>
+        <svg aria-hidden="true"><use href="#hand-palm"/></svg>
+        <small></small><strong></strong><p></p>
+        <progress max="1" value="0"></progress>
+        <div><button id="practice-start" class="primary">开启手势</button><button id="practice-next" class="outline">换一个</button></div>
+      </div>
+      <div id="memory-tools" hidden>
+        <select id="memory-order" aria-label="回忆播放顺序"><option value="order">相册顺序</option><option value="date">时间轴</option><option value="random">随机回忆</option></select>
+        <button id="memory-auto" aria-pressed="false">自动播放</button>
+      </div>
+      <div id="spell-tools" aria-label="魔法选择" hidden></div>
       <i id="confirmation" aria-hidden="true" hidden><i></i></i>
     </div>
     <section id="album" class="album" aria-label="冬日相册" hidden>
@@ -199,6 +211,8 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
     </section>
   </main>
   <button id="skip" type="button">跳过开场<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 6 6 6-6 6m8-12 6 6-6 6"/></svg></button>
+  <button id="end-wonder" class="outline" hidden>跳过奇迹</button>
+  <output id="fps" aria-label="实时帧率" hidden></output>
   <p id="immersion-tip" role="status"></p>
   <footer class="controls">
     <div class="control-main">
@@ -218,6 +232,9 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
       <button id="play-orbit" data-play="orbit"><svg aria-hidden="true"><use href="#orbit-icon"/></svg>星空相册</button>
       <button id="play-snow" data-play="snow"><svg aria-hidden="true"><use href="#snow-icon"/></svg>掌心接雪</button>
       <button id="play-ink" data-play="ink"><svg aria-hidden="true"><use href="#pen-icon"/></svg>空中写字</button>
+      <button id="play-spells" data-play="spells"><svg aria-hidden="true"><use href="#play-icon"/></svg>魔法模式</button>
+      <button id="play-practice" data-play="practice"><svg aria-hidden="true"><use href="#hand-palm"/></svg>手势练习</button>
+      <button id="play-wonder"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 2.7 6.2 6.7.7-5 4.6 1.4 6.8-5.8-3.4-5.8 3.4 1.4-6.8-5-4.6 6.7-.7Z"/></svg>圣诞奇迹</button>
     </section>
     <section id="play-bar" hidden>
       <span id="play-tip" role="status"></span>
@@ -265,16 +282,16 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
   </header>
   <p>让两只手都出现在镜头里，掌心朝向镜头。普通拉伸可以缩放，双手一起抬高或倾斜可以移动、旋转。</p>
   <dl>
-    <div><dt>双手比心</dt><dd>指尖和拇指分别相接，等粉色流星落下来。</dd></div>
+    <div><dt>双手比心</dt><dd>两手的食指尖和拇指尖分别相接。保持约 3 秒可以触发「圣诞奇迹」。</dd></div>
     <div><dt>快速拉开</dt><dd>从中间往两侧分开，星光在眼前炸开。</dd></div>
     <div><dt>慢慢合拢</dt><dd>用一秒左右把距离缩到一半，聚成星球。</dd></div>
     <div><dt>托起爱心</dt><dd>两手捧成碗状，等小爱心出现，再快速上托放烟花。</dd></div>
     <div><dt>挥动手掌</dt><dd>张开五指，向左或右快挥，带起一阵星尘。</dd></div>
     <div><dt>食指作画</dt><dd>在树上划过点亮树枝，画圆留光环，画心点亮爱心。回到起点完成图形。</dd></div>
-    <div><dt>星空相册</dt><dd>在底部「玩法」进入。移动手掌转动星空，伸食指选照片，捏合再松开查看。双手张开可放大，合拢可返回。</dd></div>
+    <div><dt>星空相册</dt><dd>在底部「玩法」进入。移动手掌转动星空，伸食指选照片，指住约 1.2 秒或捏合后松开查看。双手张开可放大，合拢可返回。</dd></div>
     <div><dt>掌心接雪</dt><dd>移动手掌接住雪花，握拳聚成水晶球，张手放烟花。也可以直接点击。</dd></div>
     <div><dt>空中写字</dt><dd>竖起食指写字，收起食指换一笔。停笔后，金色笔迹飞向松树。</dd></div>
-    <div><dt>照片礼物</dt><dd>手动开盒后，点悬浮的小礼物，或指向它再捏合，拆出照片和祝福。</dd></div>
+    <div><dt>照片礼物</dt><dd>开盒后直接点礼物，或食指锁定后捏合。指住约 1 秒也能拆开。张掌散开，握拳回树。</dd></div>
   </dl>
   <p>也可以在夜空按住鼠标或用手指画圈、画心。先在设置里打开「指尖光轨」。</p>
 </dialog>
@@ -307,6 +324,11 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
   <label class="switch-row">极光与流星<input id="sky-switch" type="checkbox" role="switch" checked></label>
   <label class="switch-row">指尖光轨<input id="trail-switch" type="checkbox" role="switch" checked></label>
   <label class="switch-row">镜头运镜与景深<input id="lens-switch" type="checkbox" role="switch" checked></label>
+  <label class="switch-row" id="tilt-row" hidden>倾斜手机移动视角<input id="tilt-switch" type="checkbox" role="switch"></label>
+  <label class="switch-row">实时帧率<input id="fps-switch" type="checkbox" role="switch"></label>
+  <label class="switch-row">省电模式 · 限制为 30 帧<input id="eco-switch" type="checkbox" role="switch"></label>
+  <label class="switch-row">开盒、烟花与翻页音效<input id="fx-switch" type="checkbox" role="switch"></label>
+  <label class="level-row">音乐音量<input id="volume" type="range" min="0" max="100" value="75"><output id="volume-label">75%</output></label>
   <div class="cinema-row"><span>雪夜开场<small>约 3 秒，随时可跳过</small></span><button id="watch-opening" class="outline">重看开场</button></div>
 </dialog>
 <dialog id="stationery" aria-labelledby="wish-title">
@@ -339,13 +361,22 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
       <button type="button" id="clear-music" aria-label="恢复默认音乐" hidden>×</button>
       <input id="card-music" type="file" accept="audio/*" hidden>
     </div>
-    <p id="wish-info" role="status">只有这里选入的照片和音乐会随贺卡分享。导出文件在本机完成。</p>
+    <ol id="card-order" aria-label="贺卡照片顺序" hidden></ol>
+    <div class="media-row">
+      <svg aria-hidden="true"><use href="#sound-icon"/></svg><span id="voice-name">语音祝福</span>
+      <button type="button" id="voice-add">选录音</button><button type="button" id="voice-record">录一句</button>
+      <button type="button" id="voice-clear" hidden aria-label="清除录音">×</button>
+      <input id="voice-file" type="file" accept="audio/*" hidden>
+    </div>
+    <audio id="voice-review" controls hidden></audio>
+    <p id="wish-info" role="status">仅分享这里选入的照片、音乐和语音。导出文件在本机完成。</p>
     <footer>
       <button id="save-card" class="outline" type="button">导出贺卡</button>
       <button class="outline" id="preview-card">预览贺卡</button>
     </footer>
     <div class="share-actions">
       <button id="save-scene" type="button" title="保存当前画面和照片">保存画面</button>
+      <button id="poster" type="button">导出海报</button>
       <button id="video-options" type="button" aria-controls="video-panel" aria-expanded="false" hidden>导出视频</button>
       <button id="copy-link" type="button" hidden>复制文字链接</button>
       <button id="delivery" type="button" aria-controls="share-panel" aria-expanded="false" hidden>专属链接</button>
@@ -390,7 +421,7 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
     <h2 id="editor-title">自定义相册</h2>
     <button class="icon-button" id="cancel-edit" aria-label="取消编辑"><svg aria-hidden="true"><use href="#close-icon"/></svg></button>
   </header>
-  <p>照片只保存在当前浏览器，前 21 张会化作光球，所有照片都可翻看。</p>
+  <p>照片保存在当前浏览器，前 21 张会化作光球。填入日期后，可在星空相册按时间播放。</p>
   <div class="album-actions">
     <button class="outline" id="add-images"><svg aria-hidden="true"><use href="#photo-icon"/></svg>添加照片</button>
     <input id="upload" type="file" multiple accept="image/*" hidden>

@@ -1,25 +1,32 @@
 // Keep the same target while the index curls into a pinch. A neighbouring
 // object has to win by a margin and stay closer for several observations.
 export function targetLock() {
-  let candidate,since,last=-Infinity;
+  let candidate,since,away,last=-Infinity;
   return {
     locked:null,until:0,
-    reset() { this.locked=candidate=null; this.until=0; },
+    reset() { this.locked=candidate=null; this.until=0; away=undefined; },
     point(items,x,y,radius,now) {
       if(now>this.until) this.locked=null;
       let near,best=radius;
       for(const item of items) {
-        if(item.visible===false || item.alpha<.31) continue;
+        if(item.visible===false || item.settled===false || item.alpha<.31) continue;
         const d=Math.hypot(item.x-x,item.y-y)-(item===this.locked ? .22*radius : 0);
         if(d<best) {best=d;near=item;}
       }
       if(near!==candidate || now-last>225) {candidate=near;since=now;}
       last=now;
-      if(!near) return {x,y,progress:0};
+      if(!near) {
+        // Actively pointing elsewhere cancels the old lock. A finger
+        // curling into a pinch stops pointing and keeps the grace period.
+        away??=now;
+        if(now-away>=260) this.reset();
+        return {x,y,progress:0};
+      }
+      away=undefined;
       const hold=this.locked ? 160 : 85;
       if(near===this.locked || now-since>=hold) {
         this.locked=near;
-        this.until=now+2200;
+        this.until=now+2900;
       }
       const progress=near===this.locked ? 1 : (now-since)/hold;
       const pull=.55+.45*progress;
@@ -90,7 +97,7 @@ export function pairMotion() {
     }
     if (!pair) return;
     last=now;
-    if (pair.heart || duo.heart || duo.progress) {
+    if (pair.forming || pair.heart || duo.heart || duo.progress) {
       history.length=0;
       held=false;
       cupSince=undefined;
@@ -131,8 +138,12 @@ export function pairMotion() {
     const middle=history.find(v=>v.now>recent.now && v.span>recent.span+.13*expand && v.span<pair.span-.13*expand);
     const spread=middle && expand>Math.max(.16*pair.short,.38*recent.span) &&
       speed>.00057*pair.short && now-recent.now>68 && Math.abs(recent.x-pair.x)<.35;
+    // Wait for the palms to settle. While the gap is still closing the
+    // fingers may be travelling towards a two-handed heart.
+    const stop=history.find(v=>v.now>=now-200);
     const gather=now-first.now>470 && pair.span<first.span*.69 && pair.span>pair.unit*1.28 &&
-      first.span-pair.span>.17*pair.short && Math.abs(speed)<.00075*pair.short;
+      first.span-pair.span>.17*pair.short && now-stop.now>=85 &&
+      Math.abs(pair.span-stop.span)<.026*pair.short;
     if (spread || gather) {
       history.length=0;
       cooldown=now+1030;

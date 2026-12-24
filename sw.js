@@ -2,16 +2,16 @@
 // greeting, album, camera frame, arbitrary query string or cross-origin URL.
 const root=self.registration.scope;
 const prefix="winter-view-";
-const name=prefix+"56a8dadf6157";
+const name=prefix+"6d21f477b4ff";
 const url=path=>new URL(path,root).href;
-const shell=url("index.html"),main=url("app.js?v=aurora-16.1");
+const shell=url("index.html"),main=url("app.js?v=aurora-17.2");
 const pictures=["./assets/fir.webp","./assets/snowman.webp","./assets/duck.webp","./assets/penguin.webp","./assets/cabin.webp","./assets/ribbon.webp","./assets/lantern.webp","./assets/cocoa.webp"];
 const scripts=[
-  "./assets/hand-worker.js?v=aurora-16","./assets/wasm/vision_wasm_internal.js",
-  "./assets/hand-model.mjs?v=aurora-16","./assets/hand-contours.mjs?v=stardust-15","./assets/vision.mjs","./assets/brotli-dec.mjs"
+  "./assets/hand-worker.js?v=aurora-17.2","./assets/wasm/vision_wasm_internal.js",
+  "./assets/hand-model.mjs?v=aurora-17.2","./assets/hand-contours.mjs?v=aurora-17.2","./assets/vision.mjs","./assets/brotli-dec.mjs"
 ];
 const assets=new Set([main,...pictures.map(url),...pictures.map(p=>url(p.replace(".webp",".avif"))),...scripts.map(url)]);
-const download=url("冬夜来信-双击预览.html?v=aurora-16.1");
+const download=url("冬夜来信-双击预览.html?v=aurora-17.2");
 function standalone(page,app,pictures) {
   for (const [asset,src] of pictures) {
     if (!app.includes(asset)) throw new Error("Missing photo: "+asset);

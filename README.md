@@ -1,6 +1,6 @@
 # 冬夜来信
 
-[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=aurora-16.1) · [重看雪夜开场](https://linwwzz.github.io/winter-night/?v=aurora-16.1#intro) · [直接看树](https://linwwzz.github.io/winter-night/?v=aurora-16.1#tree) · [看爱心转场](https://linwwzz.github.io/winter-night/?v=aurora-16.1#heart-demo) · [看照片转场](https://linwwzz.github.io/winter-night/?v=aurora-16.1#photo-demo)
+[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=aurora-17.2) · [重看雪夜开场](https://linwwzz.github.io/winter-night/?v=aurora-17.2#intro) · [直接看树](https://linwwzz.github.io/winter-night/?v=aurora-17.2#tree) · [看爱心转场](https://linwwzz.github.io/winter-night/?v=aurora-17.2#heart-demo) · [看照片转场](https://linwwzz.github.io/winter-night/?v=aurora-17.2#photo-demo)
 
 首次打开会自动播放约 3 秒的雪夜开场。雪橇飞过时，松树从下往上聚拢、点灯。点「跳过开场」、轻点夜空或按 Esc 都可以跳过。在同一浏览器再次进入会直接看到松树。顶部「设置」可以重看开场，开关极光与流星、指尖光轨、镜头运镜与景深。输入最多 16 个字，点「点亮文字」就能把星光聚成名字或祝福。
 
@@ -10,24 +10,27 @@
 
 树枝末端挂着粒子铃铛、拐杖糖、雪花和礼物。雪地会映出树灯，光晕跟着心跳起伏，开盒时光波沿雪地扩散。打开照片，枝上的小球飞到画面中央，彩色光点在金色相框里拼成照片。翻页会重新排列这些光点。
 
-移动鼠标或手指，附近的星光和雪花会跟随旋转。双击夜空可放烟花，长按树顶星星可点灯，在爱心下持续比心或长按画面可触发流星雨。点顶部「沉浸」或按 I 键隐藏界面，轻点空白处或按 Esc 退出。沉浸时已开启的手势仍然有效。
+移动鼠标或手指，附近的星光和雪花会跟随旋转。双击夜空可放烟花，长按树顶星星可触发「圣诞奇迹」，在爱心下持续比心或长按画面可触发流星雨。点顶部「沉浸」或按 I 键隐藏界面，轻点空白处或按 Esc 退出。沉浸时已开启的手势仍然有效。
 
 底部「音乐」可以开关轻柔电钢琴版《铃儿响叮当》，节奏为每分钟 105 拍。浏览器限制自动播放时，轻触页面即可开始播放。静音选择会保存在当前浏览器中。
 
 ## 互动玩法
 
-点击底部「玩法」进入星空相册、掌心接雪或空中写字。打开礼盒也能选取悬浮的小礼物。使用手势时，食指靠近目标会自动吸附。看到「已锁定」后有约 2 秒可换成捏合动作，指向另一份礼物或照片稍停即可换选。
+点击底部「玩法」选择体验。使用手势时，食指靠近照片或小礼物会自动吸附。看到「已锁定」后，继续指住直到进度圈走满，或在约 3 秒内捏合。指向另一份礼物或照片稍停即可换选，指向空白处可取消。
 
-- [星空相册](https://linwwzz.github.io/winter-night/?v=aurora-16.1#orbit) 中，张掌移动可旋转星空。捏合后外圈变成薄荷绿，松开两指查看。也可以拖动星空，点照片查看。
-- [礼盒](https://linwwzz.github.io/winter-night/?v=aurora-16.1#parcels) 周围的小礼物亮起金色外圈后，捏合即可拆开。也可以直接点击。
-- [空中写字](https://linwwzz.github.io/winter-night/?v=aurora-16.1#ink) 时伸食指落笔，收起食指稍停再换笔。可以撤销笔画，点「点亮」让笔迹飞回树上。
-- [掌心接雪](https://linwwzz.github.io/winter-night/?v=aurora-16.1#snow) 时握拳聚成雪球，张手释放烟花。
+- [星空相册](https://linwwzz.github.io/winter-night/?v=aurora-17.2#orbit) 中，张掌移动可旋转星空。锁定后指住约 1.2 秒，或捏合后松开查看。持续捏住约 0.8 秒也能打开。也可以拖动星空，点照片查看。
+- [礼盒](https://linwwzz.github.io/winter-night/?v=aurora-17.2#parcels) 周围的小礼物停稳后，指住约 1 秒或捏合即可拆开。也可以直接点击。
+- [空中写字](https://linwwzz.github.io/winter-night/?v=aurora-17.2#ink) 时伸食指落笔，收起食指换笔。可以撤销笔画，点「点亮」让笔迹飞回树上。
+- [掌心接雪](https://linwwzz.github.io/winter-night/?v=aurora-17.2#snow) 时握拳聚成雪球，张手释放烟花。
+- [手势练习](https://linwwzz.github.io/winter-night/?v=aurora-17.2#practice) 提供七个动作和实时提示，练习时不会切换场景或翻照片。
+- [魔法模式](https://linwwzz.github.io/winter-night/?v=aurora-17.2#spells) 中，伸出食指画圈打开星门，画五角星召唤流星。沿金色光轨一笔画回发光起点即可。
+- [圣诞奇迹](https://linwwzz.github.io/winter-night/?v=aurora-17.2#wonder) 会依次展示松树、金星、爱心、照片和祝福。按 Esc 可退出。
 
 ## 手势与相册
 
 点击右上角「开启手势」并允许摄像头访问。手部关键点和连线会叠加在摄像头预览上。每只手有 21 个关节点，还会根据这一帧能看清的边缘，测量最多 37 个轮廓点，辅助判断手指伸展程度和捏合间距。让手掌在舒适的距离稍停片刻，靠近镜头放大，远离镜头缩小。张开手掌让粒子散开，握拳聚成树，伸出食指、中指和无名指变成礼盒，礼盒出现后单竖食指开盒，指尖比心变成爱心。拇指与食指捏合翻照片，松开两指再捏合可继续翻页，剪刀手关闭照片。也可以直接点底部「礼盒」，再点一次「开盒」。
 
-两只手完整入镜后，拉开或靠拢双手可缩放模型，一高一低地倾斜双手可旋转模型。双手比心时让拇指尖在下方相碰，食指尖在上方弯曲相接，中间留出心形空隙，稍停片刻即可点亮爱心。翻照片、开盒和校准时请留一只手在画面里。
+两只手完整入镜后，拉开或靠拢双手可缩放模型，一高一低地倾斜双手可旋转模型。双手比心时让拇指尖在下方相碰，食指尖在上方弯曲相接，中间留出心形空隙，稍停片刻即可点亮爱心，保持约 3 秒可触发「圣诞奇迹」。翻照片、开盒和校准时请留一只手在画面里。
 
 点底部「手势提示」里的「更多玩法」查看动作。
 
@@ -50,7 +53,7 @@
 
 ## 本地运行
 
-安装 Node.js 后在项目根目录运行 `npm start`，打开 [本机预览](http://127.0.0.1:48181/winter-night/)。也可以直接打开「冬夜来信-双击预览.html」离线观看。摄像头手势需要使用本机预览或 HTTPS 网站。
+安装 Node.js 后在项目根目录运行 `npm start`，打开 [本机预览](http://127.0.0.1:48189/winter-night/)。也可以直接打开「冬夜来信-双击预览.html」离线观看。摄像头手势需要使用本机预览或 HTTPS 网站。
 
 首次开发运行 `npm install`。页面模板在 `src/page.html`，样式在 `style.css`。修改源码后运行 `npm run build`，会重新生成 `index.html`、`app.js`、`assets/hand-worker.js`、`sw.js` 和离线贺卡模板。
 

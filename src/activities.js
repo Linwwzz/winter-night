@@ -1,5 +1,7 @@
 import {makeLights} from "./starlight.js";
 import {targetLock} from "./motions.js";
+import {practice} from "./training.js";
+import {spells} from "./spells.js";
 
 const tau=2*Math.PI;
 const ice=[.34,.75,1],white=[.9,1,1],lilac=[.65,.43,1],gold=[1,.53,.09],honey=[1,.87,.53];
@@ -8,15 +10,37 @@ const ease=t=>1-(1-clamp(t))**3;
 const $=id=>document.getElementById(id);
 const wishes=["愿温暖如约而至","愿你每天都有惊喜","愿星光照亮回家的路","愿我们常常见面","愿新的一年平安喜乐","愿美好与你相遇","愿心愿一一实现","愿这份快乐陪着你"];
 
-export function bindActivities({particles,page,field,album,photos,choose,open,close,stop,guide,reduced}) {
+export function bindActivities({particles,page,field,album,photos,choose,open,close,stop,guide,reduced,preload}) {
   const bar=$("play-bar"),tip=$("play-tip"),objects=$("play-objects");
   const undo=$("play-undo"),done=$("play-done"),finger=$("finger");
   const buttons=[...document.querySelectorAll("[data-play]")];
   const scene=field.parentElement;
+  const lesson=practice($("practice-panel"),$("practice-start"),$("practice-next"),$("camera"));
+  const powers=spells($("spell-tools"),particles,reduced);
   let mode,previous,lights,uniforms,sleigh;
   let clock=0,yaw=0,speed=0,lean=0,targetLean=0,items=[],cursor,selected,grip;
   let w=innerWidth,h=innerHeight,unit=Math.min(w,h),center=h*.46,initialSpan,zoom=1,hoverUntil=0;
   const aim=targetLock();
+  const orderBy=$("memory-order"),autoplay=$("memory-auto");
+  let autoAt=0;
+  function setAuto(on) {
+    autoAt=on ? clock+3700 : 0;
+    autoplay.setAttribute("aria-pressed",String(on));
+    autoplay.textContent=on ? "暂停播放" : "自动播放";
+  }
+  autoplay.onclick=()=>{
+    if(autoAt) return setAuto(false);
+    setAuto(true);
+    if(album.hidden && items.length) open(items[0].index);
+  };
+  orderBy.onchange=()=>{
+    if(mode!=="orbit") return;
+    setAuto(false);
+    clearAim();
+    objects.replaceChildren();
+    addItems();
+  };
+  let hold,gripSince,escapePose,escapeSince,snowHand,openedByHold=false;
   let progress=0,releaseAt,successUntil=0,lastHand=-Infinity,pointTime=-Infinity;
   let wind=0,phase,phaseAt,releaseQueued,crystals=[],strokes=[],drawing,lastInk,finishAt;
   const cameraOn=()=>page.hasAttribute("data-camera");
@@ -29,14 +53,20 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     undo.disabled=!strokes.length;
     done.textContent=mode==="ink" ? "点亮" : phase==="ball" ? "放烟花" : "聚成球";
     bar.hidden=!mode || mode==="finish";
+    $("practice-panel").hidden=mode!=="practice";
+    $("practice-start").hidden=cameraOn();
+    $("spell-tools").hidden=mode!=="spells";
+    $("memory-tools").hidden=mode!=="orbit";
   }
   function targetHint() {
     if(grip) return "捏合成功 · 松开两指查看";
-    if(aim.locked) return mode==="orbit" ? "已锁定 · 捏合选中照片" : "已锁定 · 捏合拆开礼物";
+    if(aim.locked) return mode==="orbit" ? "已锁定 · 指住或捏合查看" : "已锁定 · 指住或捏合拆开";
     if(!finger.hidden) return "正在瞄准 · 指尖稍停";
-    return mode==="orbit" ? "移掌旋转 · 食指选照片" : "食指指向一份礼物";
+    return mode==="orbit" ? "移掌旋转 · 食指选照片" : "食指选礼物 · 张掌散开 · 握拳回树";
   }
   function instructions() {
+    if(mode==="practice") return label("练习时不会切换场景");
+    if(mode==="spells") return label(powers.feedback.hint);
     if (mode==="orbit") label(cameraOn() ? targetHint() : "左右拖动星空，轻点照片查看");
     if (mode==="parcels") label(cameraOn() ? targetHint() : "选一份礼物，拆开冬日回忆");
     if (mode==="ink") label(cameraOn() ? "伸食指写字，收起换笔" : "在夜空写下心愿");
@@ -48,6 +78,7 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     const back=previous;
     delete page.dataset.play;
     mode=undefined;
+    setAuto(false);
     close();
     objects.replaceChildren();
     objects.hidden=true;
@@ -63,14 +94,19 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
   }
   function select(item) {
     if(selected===item) return;
-    if(selected) delete selected.button.dataset.hot;
+    if(selected) {
+      delete selected.button.dataset.hot;
+      selected.button.style.removeProperty("--hold");
+    }
     selected=item;
-    if(item) item.button.dataset.hot="";
+    if(item) {item.button.dataset.hot="";preload?.(item.index);}
   }
   function clearAim() {
     if(grip) delete grip.button.dataset.held;
     grip=releaseAt=undefined;
+    hold=escapePose=snowHand=undefined;
     progress=successUntil=hoverUntil=0;
+    openedByHold=false;
     pointTime=lastHand=-Infinity;
     aim.reset();
     select(null);
@@ -79,12 +115,15 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
   function addItems() {
     const gift=mode==="parcels";
     const order=photos().map((_,i)=>i);
-    if(gift) {
+    if(!gift && orderBy.value==="date") {
+      order.sort((a,b)=>(photos()[a].date || "z").localeCompare(photos()[b].date || "z"));
+    }
+    if(gift || orderBy.value==="random") {
       for(let i=order.length-1;i>0;i--) {
         const j=Math.floor(Math.random()*(i+1));
         [order[i],order[j]]=[order[j],order[i]];
       }
-      order.length=Math.min(5,order.length);
+      if(gift) order.length=Math.min(5,order.length);
     }
     objects.hidden=false;
     items=order.map((index,k)=>{
@@ -134,6 +173,8 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     if(mode==="orbit" || mode==="parcels") addItems();
     if(mode==="snow") resetSnow();
     if(mode==="ink") lastInk=-Infinity;
+    if(mode==="practice") lesson.reset();
+    if(mode==="spells") powers.reset();
     menuState();
     instructions();
   }
@@ -154,7 +195,8 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     body.visible=size>8 && page.dataset.album!=="open";
     button.hidden=!body.visible;
     if(!body.visible) return;
-    const scale=size/100*(body===selected ? 1.11 : 1);
+    body.focus=(body.focus||0)+((body===selected ? 1 : 0)-(body.focus||0))*.23;
+    const scale=size/100*(1+body.focus*(mode==="orbit" ? .24 : .11));
     button.style.zIndex=body===selected ? 45 : 3+Math.round((z+1)*20);
     button.style.opacity=body===selected ? 1 : clamp(.83+.26*z,.47,1);
     button.style.transform="translate3d("+x.toFixed(2)+"px,"+y.toFixed(2)+"px,0) translate(-50%,-50%) perspective(700px) rotateY("+tilt.toFixed(1)+"deg) rotate("+roll.toFixed(1)+"deg) scale("+scale.toFixed(4)+")";
@@ -218,6 +260,7 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     items.forEach((item,i)=>{
       const a=tau*i/items.length-Math.PI*.5+(radial ? 0 : Math.PI*.5);
       const t=clamp((clock-1010-234*i)/860),r=ease(t);
+      item.settled=t>=.92;
       const x=Math.cos(a)*r*rx,y=Math.sin(a)*r*ry;
       const z=.45+.32*Math.sin(time*1.2+i);
       const cy2=items.length===1 ? center-h*.16 : cy;
@@ -267,7 +310,7 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     cursor.y=clamp(y,.23,.8);
   }
   function snow(dt,time) {
-  if (releaseQueued && phase==="ball" && clock-phaseAt>=360) snowAction();
+    if (releaseQueued && phase==="ball" && clock-phaseAt>=360) snowAction();
     const count=uniforms.uSkyQuality.value<.73 ? 870 : crystals.length;
     const {dot}=lights;
     const x=cursor.x*w,y=cursor.y*h-.046*h;
@@ -276,6 +319,7 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     wind*=Math.exp(-dt*3.9);
     uniforms.uWind.value+=wind*dt*.92;
     const radius=Math.min(unit*.24,h*.214);
+    const pixel=clamp(unit/580,1,1.65);
     const s=Math.sin(.67*time),c=Math.cos(.67*time);
     for (let i=0;i<count;i++){
       const p=crystals[i],seed=p.seed,z=p.z*c-p.u*s;
@@ -283,7 +327,7 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
       const collected=i%3!==0 && clock>seed*1800;
       if (ball) {
         const gx=x+(p.u*c+p.z*s)*radius*fog,gy=y+p.v*radius*fog;
-        const k=1-Math.exp(-dt*(6+7*seed));
+        const k=1-Math.exp(-dt*(9+7*seed));
         p.x+=(gx/w-p.x)*k;p.y+=(gy/h-p.y)*k;
       } else if (burst) {
         p.x+=p.dx*dt;p.y+=p.dy*dt;
@@ -304,7 +348,7 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
         }
       }
       const blink=.5+.5*Math.sin(3*time+i);
-      const size=fog*(2.2+3.5*seed+blink);
+      const size=fog*(2.2+3.5*seed+blink)*pixel;
       const power=(.56+.49*blink)*(ball ? 1+z*.38 : .86)*(burst ? clamp((1.56-t)*1.7) : .94);
       const color=i%8===1 ? honey : i%5===0 ? lilac : seed<.53 ? white : ice;
       dot(p.x*w,p.y*h,z,i%37===0 ? -4.8*size : size,color,power);
@@ -313,7 +357,7 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
           const a=time*.47+i+n*tau/6;
           for (let j=1;j<=3;j++){
             const r=j*size*.51;
-            dot(p.x*w+r*Math.cos(a),p.y*h+r*Math.sin(a),z,3.6,white,power*.76);
+            dot(p.x*w+r*Math.cos(a),p.y*h+r*Math.sin(a),z,3.6*pixel,white,power*.76);
           }
         }
       }
@@ -324,14 +368,14 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
         for(let i=0;i<320;i++){
           const a=i*tau/320;
           const r=radius*1.02;
-          dot(x+Math.cos(a)*r,y+Math.sin(a)*r,0,4+Math.sin(a*5+time)*1.4,white,.7*ease(t));
+          dot(x+Math.cos(a)*r,y+Math.sin(a)*r,0,(4+Math.sin(a*5+time)*1.4)*pixel,white,.78*ease(t));
           const b=a+time,r2=r*1.23;
-          dot(x+Math.cos(b)*r2,y+(.37*Math.sin(b)-.27*Math.cos(b))*r2,0,3.6,honey,(.53+.44*Math.sin(4.*a))*ease(t));
+          dot(x+Math.cos(b)*r2,y+(.37*Math.sin(b)-.27*Math.cos(b))*r2,0,3.6*pixel,honey,(.53+.44*Math.sin(4.*a))*ease(t));
         }
       } else {
         for(let i=0;i<180;i++) {
           const q=i/90-1;
-          dot(x+radius*q,y+radius*(.41-.48*q*q),0,4+4*Math.sin(i*2+time),honey,.55);
+          dot(x+radius*q,y+radius*(.41-.48*q*q),0,(5+3*Math.sin(i*2+time))*pixel,honey,.72);
         }
       }
     } else if(t>1.55) {
@@ -373,17 +417,27 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     if(pen && drawing) ink(pen.x,pen.y);
     pen=drawing=null;
   }
+  function onPaper(p,lo,hi) {
+    // Leave the middle linear and soften the approach to the screen edges.
+    const base=clamp(p,lo,hi);
+    return base+.14*Math.tanh((p-base)/.14);
+  }
   function write(x,y,now) {
-    const dt=now-pointTime;
-    if(dt>240) lift();
+    // Measure gaps from the last accepted sample, ignoring a stray point.
+    const dt=now-(pen?.jump?.last ?? pointTime);
+    const d=pen ? Math.hypot(x-pen.x,y-pen.y) : 0;
+    // Bridge a brief dropout only near the stroke. Moving a lifted pen
+    // across the screen starts a separate, independently undoable line.
+    const follows=pen?.lifting && !pen.up && dt<=190 && d<unit*.22 &&
+      Math.hypot(x-pen.x-pen.vx*dt,y-pen.y-pen.vy*dt)<unit*.058;
+    if(dt>240 || (pen?.lifting && !follows && d>unit*(pen.up ? .053 : .093))) lift();
     if(!pen) {pen={x,y};return;}
-    pen.lifting=false;
-    const d=Math.hypot(x-pen.x,y-pen.y);
-    const jump=unit*Math.min(.215,.092+dt*.00145);
-    if(d>jump || (dt>140 && d>unit*.085)) {
+    pen.lifting=pen.up=false;
+    const jump=unit*Math.min(.26,.105+dt*.002);
+    if(!follows && (d>jump || (dt>160 && d>unit*.135))) {
       const prev=pen.jump;
       if(!prev || Math.hypot(x-prev.x,y-prev.y)>jump) {
-        pen.jump={x,y};
+        pen.jump={x,y,last:prev?.last ?? pointTime};
         return;
       }
       lift();
@@ -396,6 +450,8 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     // midpoints with a quadratic curve and flush its tail on pen-up.
     const k=clamp(1-Math.exp(-dt/(62-43*clamp(d/(unit*.06)))),.24,.94);
     const next={x:pen.x+(x-pen.x)*k,y:pen.y+(y-pen.y)*k};
+    next.vx=(next.x-pen.x)/Math.max(dt,1);
+    next.vy=(next.y-pen.y)/Math.max(dt,1);
     ink((pen.x+next.x)/2,(pen.y+next.y)/2,pen);
     pen=next;
   }
@@ -444,6 +500,8 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
   }
   function handFrame(hand) {
     if(!mode || mode==="finish" || drag || document.querySelector("dialog[open]")) return;
+    if(mode==="practice") {lesson.frame(hand,cameraOn());return;}
+    if(mode==="spells") {powers.frame(hand);instructions();return;}
     if(page.dataset.album==="open") {
       if(!hand?.pair) {initialSpan=undefined;return;}
       const {span}=hand.pair;
@@ -455,31 +513,68 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
       if(zoom===1 && hand.duo.zoom<.74) close();
       return;
     }
-    if(!hand?.support || !album.hidden) {releaseAt=undefined;return;}
+    if(!hand?.support || !album.hidden) {
+      if(mode==="ink" && pen) pen.lifting=true;
+      releaseAt=escapePose=undefined;
+      return;
+    }
     const {support,tip,now}=hand;
     lastHand=now;
     const px=clamp(.5+(.5-tip.x)*1.55)*w,py=clamp(.5+(tip.y-.4)*1.6)*h;
     const x=clamp(.5+( .5-support.palm.x)*1.6),y=clamp(.5+(support.palm.y-.5)*1.42);
-    if(mode==="snow") {collect(x,y);return;}
+    if(mode==="snow") {
+      const dt=now-(snowHand?.now??-Infinity);
+      const mix=dt>200 ? 1 : 1-Math.exp(-dt/33);
+      const dx=dt<160 ? clamp(x-snowHand.x,-.06,.06)*.22 : 0;
+      const dy=dt<160 ? clamp(y-snowHand.y,-.06,.06)*.22 : 0;
+      collect(cursor.x+(x+dx-cursor.x)*mix,cursor.y+(y+dy-cursor.y)*mix);
+      snowHand={x,y,now};
+      if(phase==="collect" && hand.pose==="tree" && support.raw==="tree" && clock>phaseAt+200) snowAction("tree");
+      else if(phase==="ball" && hand.pose==="scatter" && support.raw==="scatter") snowAction("scatter");
+      return;
+    }
+    // Keep a transient fist or finger heart during contact from switching
+    // scenes. A deliberate, sustained shape still exits the parcel picker.
+    if(mode==="parcels") {
+      const shape=hand.pose===support.raw && ["tree","scatter","heart"].includes(hand.pose) && !support.pointing ? hand.pose : null;
+      if(shape!==escapePose) {escapePose=shape;escapeSince=now;}
+      if(shape && now-escapeSince>=(shape==="scatter"?140:aim.locked?560:220)) {
+        exit(false);
+        choose(shape);
+        return;
+      }
+    }
     if(grip) {
       const open=support.raw!=="photo" && support.raw!=="close" && (support.tipGap>.44 || support.raw==="ready");
-      if(!open) releaseAt=undefined;
-      else {
-        releaseAt??=now;
-        if(now-releaseAt>=70) {reveal(grip);successUntil=clock+680;}
+      if(open) releaseAt??=now;
+      else releaseAt=undefined;
+      // Releasing is fastest. A sustained, confirmed pinch also opens the photo.
+      if((open && now-releaseAt>=70) || (support.raw==="photo" && hand.pose==="photo" && now-gripSince>=780)) {
+        reveal(grip);successUntil=clock+680;
       }
       return;
     }
     if (support.pointing) {
       finger.hidden=false;
       if(mode==="ink") {
-        write(px,py,now);
+        // Leave room to lift the index without clipping a stroke to the edge.
+        write(onPaper(px/w,.18,.82)*w,onPaper(py/h,.20,.72)*h,now);
         finger.style.transform="translate3d("+pen.x+"px,"+pen.y+"px,0) translate(-50%,-50%)";
       } else {
-        const snap=aim.point(items,px,py,Math.max(56,unit*.15),now);
+        const snap=aim.point(items,px,py,Math.max(56,unit*(mode==="parcels" ? .20 : .15)),now);
         progress=snap.progress;
         finger.style.transform="translate3d("+snap.x+"px,"+snap.y+"px,0) translate(-50%,-50%)";
         select(aim.locked);
+        // Use the same hit test as the visible cursor and count only samples
+        // on the same target. Short tracking gaps cannot complete a hold.
+        if(selected && snap.progress===1) {
+          if(hold?.item!==selected || now-hold.last>280) hold={item:selected,last:now,ms:0};
+          hold.ms+=Math.min(110,now-hold.last);
+          hold.last=now;
+          progress=clamp(hold.ms/(mode==="parcels" ? 920 : 1180));
+          selected.button.style.setProperty("--hold",progress+"turn");
+          if(progress===1) {reveal(selected);openedByHold=true;successUntil=clock+780;return;}
+        }
         speed=0;
       }
       pointTime=now;
@@ -488,8 +583,9 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
       if(aim.locked && now<=aim.until && support.raw==="photo") aim.until=Math.max(aim.until,now+360);
       if(now-pointTime>105) {finger.hidden=true;progress=0;}
       if(mode==="ink" && pen) {
-        if(pen.lifting && now-pointTime>105) lift();
-        else pen.lifting=true;
+        const up=support.penUp || ["tree","close","scatter","photo"].includes(support.raw);
+        if(pen.lifting && now-pointTime>(up ? 75 : 185)) lift();
+        else {pen.lifting=true;pen.up=up;}
       } else if(mode==="orbit" && !selected && support.raw==="scatter" && hand.pose==="scatter") {
         speed=clamp((x-.5)*5.8,-2.3,2.3);
         targetLean=(y-.5)*1.27;
@@ -499,12 +595,14 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
   }
   function gesture(action) {
     if (!mode) return false;
+    if(mode==="practice" || mode==="spells") return true;
     if (page.dataset.album==="open") {
       if(action==="close") close();
       else if (action==="photo" && clock>=successUntil) open();
       return true;
     }
     if (action==="close") {exit();return true;}
+    if(mode==="parcels" && ["pair","planet","explode"].includes(action)) {exit(false);return false;}
     if(mode==="snow" && (action==="scatter" || action==="tree")) snowAction(action);
     if((mode==="orbit" || mode==="parcels") && action==="photo") {
       const target=aim.locked;
@@ -512,6 +610,8 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
       finger.hidden=true;
       if(mode==="orbit") {
         grip=target;
+        gripSince=lastHand;
+        hold=undefined;
         grip.button.dataset.held="";
         instructions();
       } else {
@@ -526,6 +626,11 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     w=width;h=height;unit=Math.min(w,h);center=.46*h;
     if(document.querySelector("dialog[open]")) return;
     clock+=dt*1000;
+    if(hold && now-hold.last>280) {
+      hold.item.button.style.removeProperty("--hold");
+      hold=undefined;
+      progress=0;
+    }
     if(!drag && (pen || !finger.hidden) && now-pointTime>240) {
       if(pen) lift();
       finger.hidden=true;
@@ -539,14 +644,20 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     }
     if(selected && !aim.locked && clock>hoverUntil && !drag && album.hidden) select(null);
     if (!grip && Math.floor((clock-dt*1000)/300)!==Math.floor(clock/300)) instructions();
-    if(mode==="orbit") orbit(dt,time);
+    if(mode==="orbit") {
+      orbit(dt,time);
+      if(autoAt && clock>=autoAt && page.dataset.album==="open") {open();autoAt=clock+3700;}
+    }
     else if(mode==="parcels") parcels(time);
     else if(mode==="snow") snow(dt,time);
-    else writing(time);
+    else if(mode==="spells") powers.draw(lights.dot,w,h,time,dt);
+    else if(mode!=="practice") writing(time);
     lights.commit();
   }
   function pointer(e) {
     if(!mode || page.dataset.album==="open" || mode==="finish" || !e.isPrimary) return;
+    if(mode==="practice" || e.target.closest("#memory-tools,#spell-tools")) return;
+    if(mode==="spells") {powers.pointer(e,w,h);e.stopPropagation();return;}
     if (page.hasAttribute("data-immersive") && e.target===field.querySelector("canvas")) return;
     const x=e.clientX,y=e.clientY;
     if(e.type==="pointerdown") {
@@ -586,6 +697,12 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
   done.onclick=()=>{if(mode==="ink") finish();else snowAction();};
   return {
     enter,exit,gesture,handFrame,
+    get timeline(){return mode==="orbit" && orderBy.value==="date";},
+    next(index,step) {
+      if(mode!=="orbit" || !items.length) return;
+      const k=items.findIndex(b=>b.index===index);
+      return items[(k+step+items.length)%items.length].index;
+    },
     bounds(index) {
       const item=items.find(b=>b.index===index);
       return item ? new DOMRect(item.x-item.size/2,item.y-item.size/2,item.size,item.size) : null;
@@ -599,13 +716,15 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
     get active(){return mode;},
     get feedback(){
       if(!mode) return;
+      if(mode==="practice") return lesson.feedback;
+      if(mode==="spells") return powers.feedback;
       if(page.dataset.album==="open") return clock<successUntil ?
-        {hint:"捏合成功 · 已打开",confirmed:true} : {hint:"双手缩放 · V 手势关闭"};
-      if(mode==="ink") return {hint:drawing ? "收起食指换一笔" : "食指写字",confirmed:!!drawing};
-      if(mode==="snow") return {hint:phase==="ball" ? "张开手掌放烟花" : "握拳聚成雪球"};
-      if(items.length) return {hint:targetHint(),confirmed:!!grip,progress:aim.locked ? 1 : progress,target:aim.locked};
+        {hint:openedByHold ? (mode==="orbit" ? "照片已打开" : "礼物已拆开") : "捏合成功 · 已打开",confirmed:true} : {hint:"双手缩放 · V 手势关闭"};
+      if(mode==="ink") return {mode,hint:drawing && !pen?.lifting ? "收起食指换一笔" : "食指写字",confirmed:!!drawing && !pen?.lifting};
+      if(mode==="snow") return {mode,hint:phase==="ball" ? "张开手掌放烟花" : phase==="burst" ? "再接一捧雪吧" : "握拳聚成雪球"};
+      if(items.length) return {mode:"aim",hint:targetHint(),confirmed:!!grip,progress:grip ? 1 : progress,target:aim.locked};
     },
-    closeImage(){clearAim();initialSpan=undefined;zoom=1;album.style.removeProperty("--inspect");instructions();},
+    closeImage(){setAuto(false);clearAim();initialSpan=undefined;zoom=1;album.style.removeProperty("--inspect");instructions();},
     key(e) {
       if(!mode || !album.hidden) return false;
       if(e.key==="Escape"){exit();return true;}

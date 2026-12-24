@@ -4,14 +4,14 @@ const root=self.registration.scope;
 const prefix="winter-view-";
 const name=prefix+"BUILD_ID";
 const url=path=>new URL(path,root).href;
-const shell=url("index.html"),main=url("app.js?v=aurora-16.1");
+const shell=url("index.html"),main=url("app.js?v=aurora-17.2");
 const pictures=[/* BUILD_PHOTOS */];
 const scripts=[
-  "./assets/hand-worker.js?v=aurora-16","./assets/wasm/vision_wasm_internal.js",
-  "./assets/hand-model.mjs?v=aurora-16","./assets/hand-contours.mjs?v=stardust-15","./assets/vision.mjs","./assets/brotli-dec.mjs"
+  "./assets/hand-worker.js?v=aurora-17.2","./assets/wasm/vision_wasm_internal.js",
+  "./assets/hand-model.mjs?v=aurora-17.2","./assets/hand-contours.mjs?v=aurora-17.2","./assets/vision.mjs","./assets/brotli-dec.mjs"
 ];
 const assets=new Set([main,...pictures.map(url),...pictures.map(p=>url(p.replace(".webp",".avif"))),...scripts.map(url)]);
-const download=url("冬夜来信-双击预览.html?v=aurora-16.1");
+const download=url("冬夜来信-双击预览.html?v=aurora-17.2");
 /* BUILD_TEMPLATE */
 
 self.addEventListener("install",event=>event.waitUntil((async()=>{

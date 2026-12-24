@@ -1,8 +1,16 @@
 // Use the same detector and inputs in a worker and on browsers that need the main thread.
-export {detectHand} from "./hand-contours.mjs?v=stardust-15";
+export {detectHand} from "./hand-contours.mjs?v=aurora-17.2";
 const assets=new URL("./",import.meta.url);
 async function download(url,track,cache="force-cache") {
-  const response=await fetch(url,{cache,priority:"low"});
+  let response;
+  try {
+    response=await fetch(url,{cache,priority:"high"});
+    if(response.status>=500) throw new Error("Temporary service failure");
+  } catch(error) {
+    if(navigator.onLine===false) throw error;
+    await new Promise(resolve=>setTimeout(resolve,250));
+    response=await fetch(url,{cache:"reload",priority:"high"});
+  }
   if (!response.ok) throw new Error("Hand asset unavailable");
   const total=Number(response.headers.get("Content-Length"));
   if (track && total && response.body && typeof TransformStream==="function") {

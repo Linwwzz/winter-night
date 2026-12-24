@@ -87,7 +87,12 @@ export function bindEditor({samples,open,apply}) {
         caption.setAttribute("aria-label",`第 ${i+1} 张照片的祝福`);
         caption.value=draft[i].wish || "";
         caption.oninput=()=>{draft[i].wish=caption.value;};
-        item.append(caption);
+        const date=document.createElement("input");
+        date.type="date";
+        date.setAttribute("aria-label","第"+(i+1)+"张照片的日期");
+        date.value=draft[i].date || "";
+        date.onchange=()=>{draft[i].date=date.value;};
+        item.append(caption,date);
         for (const [step,text,label] of [[-1,"←","前移"],[1,"→","后移"],[0,"×","移除"]]) {
           const button=document.createElement("button");
           button.textContent=text;

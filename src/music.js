@@ -93,6 +93,14 @@ export function bindMusic(button) {
   let enabled=true, context, output, pauseTimer, started=false;
   let origin,barLength,source,arrangement,custom="",player,analyser,spectrum;
   let generation=0,energy=.075,accent=0;
+  const volume=document.getElementById("volume");
+  try {volume.value=localStorage.getItem("winter-volume") ?? 75;} catch {}
+  function adjust() {
+    document.getElementById("volume-label").textContent=volume.value+"%";
+    if(output && enabled) output.gain.setTargetAtTime(volume.value/100,context.currentTime,.045);
+  }
+  adjust();
+  volume.oninput=()=>{adjust();try{localStorage.setItem("winter-volume",volume.value);}catch{}};
   try { enabled=localStorage.getItem("winter-music")!=="off"; } catch {}
   function update() {
     const playing=enabled && context?.state==="running";
@@ -143,7 +151,7 @@ export function bindMusic(button) {
       output.connect(context.destination);
       context.onstatechange=update;
     }
-    output.gain.setTargetAtTime(1,context.currentTime,.045);
+    adjust();
     if (context.state!=="running" && (interaction || started)) context.resume().catch(update);
     if (player?.paused) player.play().catch(()=>{});
     update();
@@ -185,6 +193,11 @@ export function bindMusic(button) {
   play();
   const position=()=>enabled && barLength && context.state==="running" ? (context.currentTime-origin)/barLength : null;
   position.select=select;
+  position.voice=audio=>{
+    if(!enabled || !context || context.state!=="running") return;
+    context.createMediaElementSource(audio).connect(output);
+    return audio.play();
+  };
   position.level=()=>{
     if (!analyser || !enabled || context.state!=="running") return;
     analyser.getByteFrequencyData(spectrum);

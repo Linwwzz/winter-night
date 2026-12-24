@@ -318,12 +318,12 @@ export function bindLetter({snapshot,pause,resume,preview,library,muted}) {
   const params=new URLSearchParams(embedded || location.hash.slice(1));
   const media=document.querySelector('meta[name="winter-media"]').content;
   const sign=$("signed"),intro=$("opening-style");
-  let photos=[],notes=[],music="",title="";
+  let photos=[],notes=[],music="",title="",voice="";
   const read=()=>({
     to:name.value.trim(),wish:greeting.value.trim() || greeting.placeholder,
     signature:sign.value.trim(),intro:intro.value,theme:$("themes").querySelector(":checked").value
   });
-  const card=()=>({...read(),photos,notes,music});
+  const card=()=>({...read(),photos,notes,music,voice});
   function fill(data) {
     const text=(value,limit)=>typeof value==="string" ? value.slice(0,limit) : "";
     name.value=text(data.to,name.maxLength);
@@ -337,6 +337,7 @@ export function bindLetter({snapshot,pause,resume,preview,library,muted}) {
       notes.push(text(data.notes?.[i],24));
     });
     music=typeof data.music==="string" && /^data:audio\/[\w.+-]+;base64,/.test(data.music) ? data.music : "";
+    voice=typeof data.voice==="string" && /^data:audio\/[\w.+-]+;base64,/.test(data.voice) ? data.voice : "";
     return {...card(),theme:text(data.theme,24) || read().theme};
   }
   function update(message) {
@@ -345,10 +346,36 @@ export function bindLetter({snapshot,pause,resume,preview,library,muted}) {
     $("clear-photos").hidden=!photos.length;
     $("clear-music").hidden=!music;
     $("use-album").hidden=!library().length;
+    const review=$("voice-review"),order=$("card-order");
+    review.hidden=$("voice-clear").hidden=!voice;
+    if(voice && review.src!==voice) review.src=voice;
+    if(!voice) {review.pause();review.removeAttribute("src");}
+    $("voice-name").textContent=voice ? "已附语音" : "语音祝福";
+    order.hidden=photos.length===0;
+    order.replaceChildren();
+    photos.forEach((src,i)=>{
+      const row=document.createElement("li"),img=new Image();
+      img.src=src;img.alt="第"+(i+1)+"张";
+      row.append(img);
+      for(const step of [-1,1]){
+        const btn=document.createElement("button");
+        btn.type="button";
+        btn.textContent=step<0 ? "←" : "→";
+        btn.setAttribute("aria-label","第"+(i+1)+"张"+(step<0 ? "前移" : "后移"));
+        btn.disabled=!photos[i+step];
+        btn.onclick=()=>{
+          for(const list of [photos,notes]) [list[i],list[i+step]]=[list[i+step],list[i]];
+          update();
+          order.children[i+step].scrollIntoView({block:"nearest",inline:"nearest"});
+        };
+        row.append(btn);
+      }
+      order.append(row);
+    });
     info.textContent=message || defaultInfo;
   }
   function busy(value) {
-    dialog.querySelectorAll("button").forEach(button=>button.disabled=value);
+    dialog.querySelectorAll("button:not(#card-order button)").forEach(button=>button.disabled=value);
     dialog.oncancel=value ? event=>event.preventDefault() : null;
   }
   async function choosePhotos(files) {
@@ -386,6 +413,56 @@ export function bindLetter({snapshot,pause,resume,preview,library,muted}) {
     } catch { update("这段音乐无法播放，试试 MP3 或 WAV 文件。"); }
     finally { busy(false); }
   };
+  let recorder,timeout;
+  async function attachVoice(file) {
+    if(!file) return;
+    if(file.size>5*1024*1024) return update("请选择小于 5 MB 的录音。");
+    busy(true);
+    try {voice=await song(file);update();}
+    catch {update("无法播放这段录音，请换一个音频文件。");}
+    finally {busy(false);}
+  }
+  const record=$("voice-record");
+  record.hidden=!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia;
+  $("voice-clear").onclick=()=>{voice="";update();};
+  $("voice-add").onclick=()=>$("voice-file").click();
+  $("voice-file").onchange=e=>{attachVoice(e.target.files[0]);e.target.value="";};
+  function stopVoice() {
+    clearTimeout(timeout);
+    if(recorder?.state==="recording") recorder.stop();
+    recorder?.stream.getTracks().forEach(track=>track.stop());
+  }
+  record.onclick=async()=>{
+    if(recorder) return stopVoice();
+    let stream;
+    $("voice-review").pause();
+    busy(true);
+    try {
+      stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(!dialog.open) throw new Error();
+      const chunks=[];
+      recorder=new MediaRecorder(stream);
+      recorder.ondataavailable=e=>{if(e.data.size) chunks.push(e.data);};
+      recorder.onstop=()=>{
+        stream.getTracks().forEach(track=>track.stop());
+        const type=recorder.mimeType.split(";")[0];
+        recorder=null;
+        record.textContent="录一句";
+        busy(false);
+        if(dialog.open && chunks.length) attachVoice(new Blob(chunks,{type}));
+      };
+      recorder.start();
+      record.disabled=false;
+      record.textContent="停止录音";
+      dialog.oncancel=null;
+      info.textContent="正在录音，最长 20 秒。点击停止后可试听。";
+      timeout=setTimeout(stopVoice,20000);
+    } catch {
+      stream?.getTracks().forEach(track=>track.stop());
+      recorder=null;busy(false);update("录音未开启，请检查麦克风权限，或直接选录音。");
+    }
+  };
+  window.addEventListener("pagehide",stopVoice);
   $("letter").onclick=()=>{
     pause();
     update();
@@ -394,11 +471,40 @@ export function bindLetter({snapshot,pause,resume,preview,library,muted}) {
     dialog.scrollTop=0;
   };
   $("cancel-wish").onclick=()=>dialog.close();
-  dialog.onclose=resume;
+  dialog.onclose=()=>{stopVoice();$("voice-review").pause();resume();};
   $("wish-form").onsubmit=e=>{
     e.preventDefault();
     dialog.close();
     preview(card());
+  };
+  $("poster").onclick=async()=>{
+    busy(true);
+    try {
+      const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+      canvas.width=1080;canvas.height=1440;
+      const {to,wish,signature}=read(),back=ctx.createLinearGradient(0,0,540,1440);
+      back.addColorStop(0,"#123b3c");back.addColorStop(1,"#030815");
+      ctx.fillStyle=back;ctx.fillRect(0,0,1080,1440);
+      ctx.strokeStyle="#dbbc79";ctx.lineWidth=2;ctx.strokeRect(34,34,1012,1372);
+      ctx.fillStyle="#ffe2ad";ctx.textAlign="center";
+      ctx.font="italic 88px Georgia,serif";ctx.fillText("Merry Christmas",540,154,915);
+      const img=photos.length ? new Image() : snapshot();
+      if(photos.length) {img.src=photos[0];await img.decode();}
+      const size=Math.min(img.width,img.height);
+      const left=(img.width-size)*(photos.length ? .5 : .62);
+      ctx.drawImage(img,left,(img.height-size)/2,size,size,122,212,836,836);
+      ctx.strokeRect(113,203,854,854);
+      ctx.font="40px SimSun,serif";ctx.fillText(to,540,1128,900);
+      ctx.font="34px SimSun,serif";ctx.fillStyle="#fff7e7";
+      const lines=Array.from(wish);
+      for(let i=0;i<lines.length;i+=24) ctx.fillText(lines.slice(i,i+24).join(""),540,1194+52*i/24,900);
+      ctx.textAlign="right";ctx.fillStyle="#e8c990";ctx.fillText(signature,955,1357,860);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve));
+      if(!blob) throw new Error();
+      download(blob,"冬夜来信-圣诞海报.png");
+      update("已导出 1080 × 1440 的海报。");
+    } catch {update("导出失败，请等照片加载好再试。");}
+    finally {busy(false);}
   };
   $("save-scene").onclick=async()=>{
     try {
@@ -423,9 +529,9 @@ export function bindLetter({snapshot,pause,resume,preview,library,muted}) {
   $("save-card").onclick=async()=>{
     busy(true);
     try {
-      const source=template || await fetch("./冬夜来信-双击预览.html?v=aurora-16.1").then(r=>r.text());
+      const source=template || await fetch("./冬夜来信-双击预览.html?v=aurora-17.2").then(r=>r.text());
       const data=new URLSearchParams(read()).toString().replaceAll("&","&amp;");
-      const files=(photos.length || music) ? encodeURIComponent(JSON.stringify({photos,notes,music})) : "";
+      const files=(photos.length || music || voice) ? encodeURIComponent(JSON.stringify({photos,notes,music,voice})) : "";
       const first=/<meta name="winter-wish" content="[^"]*">/,second=/<meta name="winter-media" content="[^"]*">/;
       if (!first.test(source) || !second.test(source)) throw new Error("Missing card template");
       const theme=$("themes").querySelector(":checked").value;
