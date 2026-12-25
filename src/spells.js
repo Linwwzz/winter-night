@@ -1,9 +1,14 @@
+import {palmTravel} from "./motions.js";
+
 const names=["星门","流星","松树","风雪","涟漪","礼物","烟花","星河"];
 const hints=["食指画圈，打开星门","食指画五角星，召唤流星","张掌上推，种下松树","横向挥掌，扬起风雪","张掌下压，点亮涟漪","双手捧起，接住礼物","双手快速合拢，放烟花","双手旋转，让星河流动"];
 const ice=[.42,.84,1],gold=[1,.67,.2],rose=[1,.22,.36],mint=[.2,1,.62],lilac=[.75,.45,1];
+const colors=[rose,ice,gold,lilac,mint];
 const tau=Math.PI*2;
-export function spells(tools,particles,reduced) {
-  let active,age,prev,path=[],follow,direction,confirmed=false;
+export function spells(tools,particles,reduced,bar) {
+  let active,age,path=[],follow,direction,confirmed=false,drawing=false;
+  const pairs=[],palms=[];
+  let cupStart,lastCup,view;
   const buttons=names.map((name,i)=>{
     const b=document.createElement("button");
     b.textContent=name;
@@ -15,7 +20,8 @@ export function spells(tools,particles,reduced) {
   function cast(i,dir=1) {
     active=i;
     direction=dir;
-    age=0;prev=follow=null;path=[];confirmed=true;
+    age=0;follow=null;path=[];confirmed=true;
+    pairs.length=palms.length=0;
     buttons.forEach((btn,n)=>btn.setAttribute("aria-pressed",String(n===i)));
     if(i===3) particles.gust(dir);
     if(i===6) for(let n=0;n<3;n++) particles.firework(.23+n*.27,.30+.16*(n%2),n*.29);
@@ -63,36 +69,87 @@ export function spells(tools,particles,reduced) {
           Math.abs(area)/(2*w*h)>.65) return cast(0);
     }
   }
-  function frame(hand) {
-    if(age<.62) return;
-    if(!hand) {prev=null;return;}
-    const {support:s,now,pair}=hand;
-    // When the fingertip turns towards the lens, the rest of the hand
-    // still traces the arc. Keep the last fingertip offset during that turn.
-    if(s?.points && (s.pointing || (follow && path.length && now-path.at(-1).t<210 && now-follow.now<1500 &&
-        (s.raw==="neutral" || s.raw==="ready")))) {
-      let x=0,y=0;
-      for(const p of s.points) {x+=p.x;y+=p.y;}
-      x/=s.points.length;y/=s.points.length;
-      if(s.pointing) follow={x:hand.tip.x-x,y:hand.tip.y-y,now};
-      point(1-x-follow.x,y+follow.y,now);
-      prev=null;
+  function twoHands({pair,duo,support,now,ratio}) {
+    if(pair?.heart || duo?.heart || pair?.forming && !pair.cup) {
+      pairs.length=0;
       return;
     }
-    if(s?.pointing) {point(1-hand.tip.x,hand.tip.y,now);prev=null;return;}
-    if(pair || s?.raw==="scatter" || (s?.penUp && s.raw===hand.pose && s.raw!=="neutral")) {path=[];follow=null;}
-    const p=pair || (s?.raw==="scatter" && s.palm);
-    if(!p) {prev=null;return;}
-    if(!prev || !!pair!==!!prev.span || now-prev.now>540) prev={...p,now};
-    const dt=now-prev.now;
-    if(pair) {
-      if(pair.cup && dt>265) cast(5);
-      else if(dt>60 && dt<420 && prev.span-p.span>1.4*p.unit && p.span<2.55*p.unit) cast(6);
-      else if(Math.abs(p.angle-prev.angle)>.47 && dt>100) cast(7,Math.sign(p.angle-prev.angle));
-    } else {
-      const dx=prev.x-p.x,dy=prev.y-p.y;
-      if(dt>50 && Math.max(Math.abs(dx),Math.abs(dy))>.18) cast(Math.abs(dx)>Math.abs(dy)?3:dy>0?2:4,Math.sign(dx)||1);
+    if(pair?.cup) {
+      pairs.length=0;
+      cupStart??=now;
+      if(now-cupStart>265) {
+        cupStart=Infinity; // Require a release before another gift.
+        cast(5);
+      }
+      return;
     }
+    // Measure the closing motion independently of how long the hands were still.
+    if(pair) {
+      pairs.push({...pair,now});
+      while(now-pairs[0].now>420) pairs.shift();
+    }
+    const last=pairs.at(-1);
+    if(!last) return;
+    const angle=last.angle-pairs[0].angle;
+    const turn=angle-Math.round(angle/Math.PI)*Math.PI;
+    if(Math.abs(turn)>.47) {
+      if(pair && now-pairs[0].now>100) cast(7,Math.sign(turn));
+      return;
+    }
+    const peak=pairs.reduce((a,b)=>b.span>a.span && (pair || last.now-b.now<=205) ? b : a,last);
+    // Moving both hands away from the lens shrinks the palms and their gap together.
+    if(last.span/last.unit>=.96*peak.span/peak.unit) return;
+    const drop=peak.span-last.span,dt=last.now-peak.now;
+    if(!pair) {
+      // Losing a hand alone is not a clap. The visible palm must reach
+      // the midpoint of two palms that were already moving together.
+      const p=support?.palm;
+      if(p && last.span<3*last.unit && drop>Math.max(.12,.0009*dt)*last.unit &&
+          Math.hypot((1-2*p.x-last.x)*ratio,1-2*p.y-last.y)<.6*last.span) cast(6);
+    } else if(dt>=55 && drop>Math.max(.64*last.unit,.29*peak.span) &&
+        last.span<2.55*last.unit) cast(6);
+  }
+  function frame(hand) {
+    if(drawing) return;
+    if(hand?.pair?.cup) lastCup=hand.now;
+    else if(!hand || hand.now-lastCup>150) cupStart=undefined;
+    if(!hand) {pairs.length=0;return;}
+    if(age<.62) return;
+    const {support:s,now,pair}=hand;
+    if(pairs.length && now-pairs.at(-1).now>=(pair ? 230 : 330)) pairs.length=0;
+    if(pair || hand.duo?.releasing || pairs.length) {
+      palms.length=0;follow=null;path=[];
+      return twoHands(hand);
+    }
+    // Anchor to the wrist and knuckles so other fingers curling don't move the pen.
+    if(s?.palm && (s.pointing || (follow && path.length && now-path.at(-1).t<210 && now-follow.now<1500 &&
+        (s.raw==="neutral" || s.raw==="ready")))) {
+      const {x,y}=s.palm;
+      if(s.pointing) {
+        if(!follow) path=[];
+        const dx=hand.tip.x-x,dy=hand.tip.y-y;
+        // Follow fast palm motion immediately. Verify a sudden change of
+        // fingertip offset for one frame before bending the stroke.
+        if(follow && !follow.held && now-follow.now<145 && Math.hypot(dx-follow.x,dy-follow.y)>.085)
+          follow.held=true;
+        else follow={x:dx,y:dy,now,ratio:hand.ratio};
+      }
+      point(1-x-follow.x,y+follow.y,now);
+      palms.length=0;
+      return;
+    }
+    if(s?.pointing) {point(1-hand.tip.x,hand.tip.y,now);palms.length=0;return;}
+    if(s?.raw==="scatter" && hand.pose!=="scatter" && follow && path.length && now-path.at(-1).t<145) return;
+    if(s?.raw==="scatter" || (s?.penUp && s.raw===hand.pose && s.raw!=="neutral")) {path=[];follow=null;}
+    if(s?.raw!=="scatter") {
+      if(s?.raw!=="neutral") palms.length=0;
+      return;
+    }
+    const move=palmTravel(palms,s.palm,now,540,.18);
+    if(!move) return;
+    const {dx,dy}=move;
+    if(Math.abs(dx)>1.25*Math.abs(dy)) cast(3,Math.sign(dx));
+    else if(Math.abs(dy)>1.25*Math.abs(dx)) cast(dy>0?2:4,Math.sign(dx)||1);
   }
   function draw(dot,w,h,time,dt) {
     age+=dt;
@@ -100,15 +157,42 @@ export function spells(tools,particles,reduced) {
     const glow=Math.min(1,t*3.4),r=unit*.332*glow;
     const pixel=Math.max(1,Math.min(1.72,unit/570));
     if(path.length && performance.now()-path.at(-1).t>410) path=[];
-    // Show the points the recogniser actually uses, including the start.
+    // Fit the camera image between the controls. Pointer coordinates are already on screen.
+    let left=0,top=0,tw=w,th=h;
+    if(path.length && follow?.ratio && bar) {
+      const ratio=follow.ratio;
+      if(!view || view.w!==w || view.h!==h || view.ratio!==ratio) {
+        const start=tools.getBoundingClientRect().bottom;
+        const end=bar.getBoundingClientRect().top;
+        const height=Math.max(1,Math.min(end-start-44,(w-44)/ratio));
+        view={w,h,ratio,height,center:(start+end)/2};
+      }
+      th=view.height;
+      tw=th*ratio;
+      left=(w-tw)/2;
+      top=view.center-th/2;
+    }
+    // Soften corners between camera samples without changing the recognition path.
     for(let i=0;i<path.length;i++){
-      const p=path[i],last=path[i-1]||p;
-      const dx=(p.x-last.x)*w,dy=(p.y-last.y)*h;
-      const n=Math.min(28,Math.ceil(Math.hypot(dx,dy)/3));
-      for(let j=0;j<n;j++) dot(p.x*w-dx*j/n,p.y*h-dy*j/n,0,7*pixel,gold,.39+.53*i/path.length);
+      const p=path[i],last=path[i-1]||p,next=path[i+1]||p;
+      const x=left+p.x*tw,y=top+p.y*th;
+      const ax=(last.x-p.x)*tw/2,ay=(last.y-p.y)*th/2;
+      const bx=(next.x-p.x)*tw/2,by=(next.y-p.y)*th/2;
+      const n=Math.min(40,Math.ceil((Math.hypot(ax,ay)+Math.hypot(bx,by))/3));
+      for(let j=0;j<n;j++) {
+        const a=(1-j/n)**2,b=(j/n)**2;
+        dot(x+ax*a+bx*b,y+ay*a+by*b,0,8*pixel,gold,.60+.42*i/path.length);
+      }
+      if(!i && path.length>4) {
+        const radius=(13+1.5*Math.sin(t*5))*pixel;
+        for(let j=0;j<32;j++) {
+          const a=tau*j/32;
+          dot(x+radius*Math.cos(a),y+radius*Math.sin(a),0,6*pixel,mint,.87);
+        }
+      }
       if(!i || i===path.length-1) {
-        dot(p.x*w,p.y*h,0,-32*pixel,ice,1.35);
-        dot(p.x*w,p.y*h,0,42*pixel,gold,.35);
+        dot(x,y,0,-32*pixel,ice,1.35);
+        dot(x,y,0,42*pixel,gold,.35);
       }
     }
     if(confirmed && age<.9 && !reduced.matches) {
@@ -118,6 +202,36 @@ export function spells(tools,particles,reduced) {
       }
     }
     const count=unit>680 ? 2850 : 1820;
+    if(active===6) {
+      // Stagger three shells. Each trail samples earlier positions on its
+      // own arc, so low frame rates don't leave gaps between sparks.
+      const rays=Math.floor(count/45),portrait=w<h;
+      for(let k=0;k<3;k++) {
+        const cycle=t/2.25+k/3,phase=cycle%1,seed=3*Math.floor(cycle)+2-k;
+        const color=colors[seed%colors.length];
+        const cx=w*(.5+(k-1)*(portrait?.18:.255));
+        const cy=h*(portrait?.38+.095*k:k===1?.39:.47);
+        const radius=r*(portrait?.92:.82)*(1+.12*Math.sin(seed*7));
+        const power=glow*Math.min(1,(1-phase)*3)*(path.length ? .35 : 1);
+        dot(cx,cy,0,-110*pixel,color,power*Math.max(0,1-phase*5));
+        for(let j=0;j<rays;j++) {
+          const angle=2.39996*j+seed,z=2*(j+.5)/rays-1;
+          const scale=1/(1-.24*z);
+          const length=radius*scale*Math.sqrt(1-z*z)*(.88+.12*Math.sin(17*j+seed));
+          const vx=Math.cos(angle)*length,vy=Math.sin(angle)*length;
+          const shine=power*(.86+.14*Math.sin(37*phase+j));
+          for(let b=0;b<15;b++) {
+            const f=phase-.014*b;
+            if(f<0) break;
+            const d=1-(1-f)**3;
+            const x=cx+vx*d,y=cy+vy*d+radius*.62*f*f;
+            dot(x,y,z,(b?6:-19)*scale*pixel,color,shine*(1-b/15));
+            if(!b) dot(x,y,z,24*scale*pixel,color,shine*.32);
+          }
+        }
+      }
+      return;
+    }
     for(let i=0;i<count;i++){
       const q=i/count,u=(i*.618034)%1,v=(i*.43291)%1,a=tau*u+t*.54*direction;
       let x,y,z,color,size=3.5+v*4;
@@ -153,9 +267,6 @@ export function spells(tools,particles,reduced) {
         x=dx*Math.cos(face)+.63*Math.sin(face);z=.63*Math.cos(face)-dx*Math.sin(face);
         y=1.23*(q-.5)-.11*z+.11*Math.sin(3*t);color=Math.abs(dx)<.095||q<.14?mint:rose;
         if(i%6===0) {x=.39*Math.sin(a);y=-.60-.25*Math.abs(Math.sin(a*2));color=gold;}
-      } else if(active===6) {
-        const f=(q+.58*t)%1;
-        x=Math.cos(a)*f;y=Math.sin(a)*f+.47*f*f;z=v-.5;color=i%2 ? gold : rose;size*=1-f;
       } else {
         const arm=tau*(i%3)/3+7*q+t*direction+.47*u;
         x=Math.cos(arm)*q*1.37;z=Math.sin(arm)*q;
@@ -163,20 +274,30 @@ export function spells(tools,particles,reduced) {
       }
       const scale=1/(1-z*.25);
       const px=w*.5+x*r*scale,py=h*.475+y*r*scale;
-      const brightness=glow*(.71+.51*u)*(path.length ? .55 : 1);
+      const brightness=glow*(.71+.51*u)*(path.length ? .32 : 1);
       dot(px,py,z,size*scale*pixel,color,brightness);
       if(i%12===1) dot(px,py,z,-pixel*(16+16*v),gold,brightness*.84);
       else if(i%5===2) dot(px,py,z,26*pixel,color,brightness*.17);
     }
   }
-  return {reset(){cast(0);age=1;confirmed=false;},frame,draw,
+  return {reset(){cast(0);view=cupStart=undefined;age=1;confirmed=drawing=false;},frame,draw,
     get feedback(){
       const done=confirmed && age<1.25;
       const hint=done ? names[active]+"已点亮" : path.length>4 ? "画回发光起点" : hints[active];
       return {mode:"spells",hint,confirmed:done,progress:done ? 1 : 0};
     },
     pointer(e,w,h){
-    if(e.type==="pointerdown") {path=[];follow=null;}
-    if(e.buttons) point(e.clientX/w,e.clientY/h,performance.now());
-  }};
+      if(e.type==="pointerdown") {
+        if(e.button>0) return;
+        e.target?.setPointerCapture(e.pointerId);
+        drawing=true;
+        path=[];follow=null;
+        pairs.length=palms.length=0;
+        cupStart=undefined;
+      }
+      if(!drawing) return;
+      if(!e.buttons || e.type==="pointerup" || e.type==="pointercancel") {drawing=false;return;}
+      point(e.clientX/w,e.clientY/h,performance.now());
+    }
+  };
 }

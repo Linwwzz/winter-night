@@ -1,6 +1,6 @@
 # 冬夜来信
 
-[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=aurora-17.2) · [重看雪夜开场](https://linwwzz.github.io/winter-night/?v=aurora-17.2#intro) · [直接看树](https://linwwzz.github.io/winter-night/?v=aurora-17.2#tree) · [看爱心转场](https://linwwzz.github.io/winter-night/?v=aurora-17.2#heart-demo) · [看照片转场](https://linwwzz.github.io/winter-night/?v=aurora-17.2#photo-demo)
+[打开粒子圣诞树](https://linwwzz.github.io/winter-night/?v=aurora-17.4) · [重看雪夜开场](https://linwwzz.github.io/winter-night/?v=aurora-17.4#intro) · [直接看树](https://linwwzz.github.io/winter-night/?v=aurora-17.4#tree) · [看爱心转场](https://linwwzz.github.io/winter-night/?v=aurora-17.4#heart-demo) · [看照片转场](https://linwwzz.github.io/winter-night/?v=aurora-17.4#photo-demo)
 
 首次打开会自动播放约 3 秒的雪夜开场。雪橇飞过时，松树从下往上聚拢、点灯。点「跳过开场」、轻点夜空或按 Esc 都可以跳过。在同一浏览器再次进入会直接看到松树。顶部「设置」可以重看开场，开关极光与流星、指尖光轨、镜头运镜与景深。输入最多 16 个字，点「点亮文字」就能把星光聚成名字或祝福。
 
@@ -18,13 +18,13 @@
 
 点击底部「玩法」选择体验。使用手势时，食指靠近照片或小礼物会自动吸附。看到「已锁定」后，继续指住直到进度圈走满，或在约 3 秒内捏合。指向另一份礼物或照片稍停即可换选，指向空白处可取消。
 
-- [星空相册](https://linwwzz.github.io/winter-night/?v=aurora-17.2#orbit) 中，张掌移动可旋转星空。锁定后指住约 1.2 秒，或捏合后松开查看。持续捏住约 0.8 秒也能打开。也可以拖动星空，点照片查看。
-- [礼盒](https://linwwzz.github.io/winter-night/?v=aurora-17.2#parcels) 周围的小礼物停稳后，指住约 1 秒或捏合即可拆开。也可以直接点击。
-- [空中写字](https://linwwzz.github.io/winter-night/?v=aurora-17.2#ink) 时伸食指落笔，收起食指换笔。可以撤销笔画，点「点亮」让笔迹飞回树上。
-- [掌心接雪](https://linwwzz.github.io/winter-night/?v=aurora-17.2#snow) 时握拳聚成雪球，张手释放烟花。
-- [手势练习](https://linwwzz.github.io/winter-night/?v=aurora-17.2#practice) 提供七个动作和实时提示，练习时不会切换场景或翻照片。
-- [魔法模式](https://linwwzz.github.io/winter-night/?v=aurora-17.2#spells) 中，伸出食指画圈打开星门，画五角星召唤流星。沿金色光轨一笔画回发光起点即可。
-- [圣诞奇迹](https://linwwzz.github.io/winter-night/?v=aurora-17.2#wonder) 会依次展示松树、金星、爱心、照片和祝福。按 Esc 可退出。
+- [星空相册](https://linwwzz.github.io/winter-night/?v=aurora-17.4#orbit) 中，张掌移动可旋转星空。锁定后指住约 1.2 秒，或捏合后松开查看。持续捏住约 0.8 秒也能打开。也可以拖动星空，点照片查看。
+- [礼盒](https://linwwzz.github.io/winter-night/?v=aurora-17.4#parcels) 周围的小礼物停稳后，指住约 1 秒或捏合即可拆开。也可以直接点击。
+- [空中写字](https://linwwzz.github.io/winter-night/?v=aurora-17.4#ink) 时伸食指落笔，收起食指换笔。可以撤销笔画，点「点亮」让笔迹飞回树上。
+- [掌心接雪](https://linwwzz.github.io/winter-night/?v=aurora-17.4#snow) 时握拳聚成雪球，张手释放烟花。
+- [手势练习](https://linwwzz.github.io/winter-night/?v=aurora-17.4#practice) 提供七个动作和实时提示，练习时不会切换场景或翻照片。
+- [魔法模式](https://linwwzz.github.io/winter-night/?v=aurora-17.4#spells) 中，伸出食指画圈打开星门，画五角星召唤流星。沿金色光轨一笔画回绿色光圈即可。也可以用鼠标或触屏绘制。双手快速合掌可点亮烟花。
+- [圣诞奇迹](https://linwwzz.github.io/winter-night/?v=aurora-17.4#wonder) 会依次展示松树、金星、爱心、照片和祝福。按 Esc 可退出。
 
 ## 手势与相册
 
@@ -53,7 +53,7 @@
 
 ## 本地运行
 
-安装 Node.js 后在项目根目录运行 `npm start`，打开 [本机预览](http://127.0.0.1:48189/winter-night/)。也可以直接打开「冬夜来信-双击预览.html」离线观看。摄像头手势需要使用本机预览或 HTTPS 网站。
+安装 Node.js 后在项目根目录运行 `npm start`，打开 [本机预览](http://127.0.0.1:48191/winter-night/)。也可以直接打开「冬夜来信-双击预览.html」离线观看。摄像头手势需要使用本机预览或 HTTPS 网站。
 
 首次开发运行 `npm install`。页面模板在 `src/page.html`，样式在 `style.css`。修改源码后运行 `npm run build`，会重新生成 `index.html`、`app.js`、`assets/hand-worker.js`、`sw.js` 和离线贺卡模板。
 

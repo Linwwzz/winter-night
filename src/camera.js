@@ -67,7 +67,7 @@ function drawSkeleton(ctx,hand,edges,w,h) {
 }
 
 async function startHandWorker(onProgress) {
-  const worker=window.winterHand || new Worker(new URL("./assets/hand-worker.js?v=aurora-17.2",document.baseURI));
+  const worker=window.winterHand || new Worker(new URL("./assets/hand-worker.js?v=aurora-17.4",document.baseURI));
   window.winterHand=null;
   let pending;
   function finish(error,result) {
@@ -258,7 +258,7 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
       try { return await startHandWorker(progress); }
       catch { /* Use the main thread in browsers that cannot initialize MediaPipe in a worker. */ }
     }
-    const {createHandModel,detectHand}=await import("./assets/hand-model.mjs?v=aurora-17.2");
+    const {createHandModel,detectHand}=await import("./assets/hand-model.mjs?v=aurora-17.4");
     const model=await createHandModel(progress);
     return {
       detect:(video,now)=>detectHand(model,video,now),
@@ -326,7 +326,7 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
       document.querySelector(".page").dataset.camera="on";
       button.setAttribute("aria-pressed","true");
       label.textContent="关闭手势";
-      showStatus(measure ? "" : "手靠近镜头放大，远离缩小，左右移动可转动粒子。");
+      showStatus(measure || playFeedback?.()?.mode==="spells" ? "" : "手靠近镜头放大，远离缩小，左右移动可转动粒子。");
       stream.getVideoTracks()[0].addEventListener("ended",()=>{
         stop();
         showStatus("摄像头已断开。");
@@ -413,7 +413,18 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
           }
           const duo=!measure && pairs(pair,now);
           if (duo) {
-            if (duo.releasing) {signal(0,0,0);return;}
+            if (duo.releasing) {
+              signal(0,0,0);
+              // A clap can briefly merge the two hands into one detection.
+              if (playFeedback?.()?.mode==="spells") {
+                handFrame?.({support,duo,now,ratio});
+                const activity=playFeedback();
+                feed.toggleAttribute("data-confirmed",activity.confirmed);
+                feed.style.setProperty("--progress",activity.progress);
+                indicator.textContent=activity.hint;
+              }
+              return;
+            }
             handFrame?.({pair,duo,now});
             const activity=playFeedback?.();
             if(activity) signal(0,0,0);
@@ -479,7 +490,7 @@ export function bindCamera({button,feed,video,indicator,showStatus,onGesture,ori
           if (triggered==="photo" && now-postPair<420) triggered=null;
           const tip=support && trainer.tip(support,now);
           const valid=tip && !support.advice;
-          handFrame?.(valid ? {support,pose,tip,now} : null);
+          handFrame?.(valid ? {support,pose,tip,now,ratio} : null);
           let activity=playFeedback?.();
           // A pose recognised by the camera is not necessarily an action in
           // this activity. Only flash a successful pinch on the locked object.

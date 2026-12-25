@@ -529,7 +529,7 @@ export function bindLetter({snapshot,pause,resume,preview,library,muted}) {
   $("save-card").onclick=async()=>{
     busy(true);
     try {
-      const source=template || await fetch("./冬夜来信-双击预览.html?v=aurora-17.2").then(r=>r.text());
+      const source=template || await fetch("./冬夜来信-双击预览.html?v=aurora-17.4").then(r=>r.text());
       const data=new URLSearchParams(read()).toString().replaceAll("&","&amp;");
       const files=(photos.length || music || voice) ? encodeURIComponent(JSON.stringify({photos,notes,music,voice})) : "";
       const first=/<meta name="winter-wish" content="[^"]*">/,second=/<meta name="winter-media" content="[^"]*">/;

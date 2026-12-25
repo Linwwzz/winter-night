@@ -152,15 +152,37 @@ export function pairMotion() {
   };
 }
 
+// Use a rolling window so a pause before moving cannot split a swipe in two.
+export function palmTravel(samples,palm,now,windowMs,distance) {
+  const last=samples.at(-1);
+  if(last && now-last.now>210) samples.length=0;
+  if(!palm) return;
+  samples.push({x:palm.x,y:palm.y,now});
+  while(now-samples[0].now>windowMs) samples.shift();
+  const start=samples[0];
+  if(samples.length<3 || now-start.now<75) return;
+  const dx=start.x-palm.x,dy=start.y-palm.y;
+  const horizontal=Math.abs(dx)>Math.abs(dy);
+  const travel=horizontal ? dx : dy;
+  if(Math.abs(travel)<distance) return;
+  // An isolated tracking jump has no intermediate palm position.
+  const axis=horizontal ? "x" : "y";
+  const crossed=samples.some(p=>{
+    const fraction=(start[axis]-p[axis])/travel;
+    return fraction>.12 && fraction<.88;
+  });
+  if(crossed) return {dx,dy};
+}
+
 export function swipeTracker(){
-  let start,until=0;
+  const samples=[];
+  let until=0;
   return (p,now)=>{
-    if (!p || now<until) { start=undefined;return; }
-    if (!start || now-start.time>350) { start={...p,time:now};return; }
-    const dx=p.x-start.x;
-    if (now-start.time<75 || Math.abs(dx)<.28 || Math.abs(dx)<1.9*Math.abs(p.y-start.y)) return;
-    start=undefined;
+    if (now<until) return;
+    const move=palmTravel(samples,p,now,350,.28);
+    if (!move || Math.abs(move.dx)<1.9*Math.abs(move.dy)) return;
+    samples.length=0;
     until=now+720;
-    return dx<0 ? 1 : -1;
+    return Math.sign(move.dx);
   };
 }

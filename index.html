@@ -11,7 +11,7 @@
 <title>冬夜来信 · 粒子圣诞树</title>
 <script data-preview>if(location.protocol==="file:") location.replace("./冬夜来信-双击预览.html"+location.hash)</script>
 <link rel="icon" href="data:,">
-<link rel="preload" href="./app.js?v=aurora-17.2" as="script" fetchpriority="high">
+<link rel="preload" href="./app.js?v=aurora-17.4" as="script" fetchpriority="high">
 <script data-warm>
 if ("serviceWorker" in navigator && isSecureContext && !navigator.connection?.saveData && !/2g/.test(navigator.connection?.effectiveType)) {
   addEventListener("load",()=>setTimeout(async()=>{
@@ -31,7 +31,7 @@ if (location.protocol!=="file:" && isSecureContext && navigator.mediaDevices?.ge
     !/(?:^#|&)(?:wish|parcel)=/.test(location.hash) && !navigator.connection?.saveData &&
     !/2g/.test(navigator.connection?.effectiveType) && window.Worker && window.OffscreenCanvas && window.createImageBitmap) {
   try {
-    const worker=new Worker("./assets/hand-worker.js?v=aurora-17.2");
+    const worker=new Worker("./assets/hand-worker.js?v=aurora-17.4");
     window.winterHand=worker;
     worker.onerror=()=>{worker.terminate(); window.winterHand=null};
   } catch {}
@@ -760,7 +760,7 @@ dialog p { margin:6px 0 18px }
 }
 @media(prefers-reduced-motion:reduce) { #wish-star { animation:none } }
 </style>
-<script defer fetchpriority="high" src="./app.js?v=aurora-17.2" onerror="document.getElementById('retry').hidden=false"></script>
+<script defer fetchpriority="high" src="./app.js?v=aurora-17.4" onerror="document.getElementById('retry').hidden=false"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">

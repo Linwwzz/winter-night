@@ -1,5 +1,5 @@
 // Use the same detector and inputs in a worker and on browsers that need the main thread.
-export {detectHand} from "./hand-contours.mjs?v=aurora-17.2";
+export {detectHand} from "./hand-contours.mjs?v=aurora-17.4";
 const assets=new URL("./",import.meta.url);
 async function download(url,track,cache="force-cache") {
   let response;

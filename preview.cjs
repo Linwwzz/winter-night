@@ -12,9 +12,9 @@ if (!host) {
   console.error("Connect this PC to Wi-Fi or Ethernet and try again.");
   process.exit(1);
 }
-const port = Number(process.env.WINTER_PREVIEW_PORT || 48189);
+const port = Number(process.env.WINTER_PREVIEW_PORT || 48191);
 const prefix = "/winter-night/";
-const appId = "winter-night-particles-17.2";
+const appId = "winter-night-particles-17.4";
 const shouldOpen = process.argv.includes("--open");
 
 function findLANAddress() {

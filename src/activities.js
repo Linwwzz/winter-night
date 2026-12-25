@@ -16,7 +16,7 @@ export function bindActivities({particles,page,field,album,photos,choose,open,cl
   const buttons=[...document.querySelectorAll("[data-play]")];
   const scene=field.parentElement;
   const lesson=practice($("practice-panel"),$("practice-start"),$("practice-next"),$("camera"));
-  const powers=spells($("spell-tools"),particles,reduced);
+  const powers=spells($("spell-tools"),particles,reduced,bar);
   let mode,previous,lights,uniforms,sleigh;
   let clock=0,yaw=0,speed=0,lean=0,targetLean=0,items=[],cursor,selected,grip;
   let w=innerWidth,h=innerHeight,unit=Math.min(w,h),center=h*.46,initialSpan,zoom=1,hoverUntil=0;
